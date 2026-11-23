@@ -2410,7 +2410,6 @@ const HomePage = () => {
             </Tabs.Content>
           </Box>
         </Tabs.Root>
-        <SupportFooter />
       </Layouts.Content>
     </Layouts.Root>
   );
