@@ -51,7 +51,6 @@
   },
   "files": [
     "dist",
-    "LICENSE",
     "README.md"
   ],
   "scripts": {
@@ -106,6 +105,5 @@
   },
   "name": "make-media-optimizer",
   "description": "Secure and optimize Strapi 5 uploads: blocks malicious file uploads with magic-byte file type validation, scans SVG and PDF content, converts images to WebP, and migrates media to S3.",
-  "license": "MIT",
   "private": true
 }

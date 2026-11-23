@@ -5,12 +5,6 @@ Forked from `strapi-plugin-media-webp-convertor`.
 Converts uploads to WebP, refuses the files a media library shouldn't accept, and migrates existing
 media between local storage and S3.
 
-<p align="center">
-  <a href="https://github.com/giri943/strapi-plugin-media-webp-convertor/blob/master/assets/video/webp-converter-light.mp4">
-    <img src="https://raw.githubusercontent.com/giri943/strapi-plugin-media-webp-convertor/master/assets/video/webp-converter-light.webp" alt="Demo: an upload stored as WebP, 35% lighter, and an SVG with a script refused in the Strapi media library" width="800">
-  </a>
-</p>
-
 - **Auto-converts uploads** — JPEG, PNG, GIF, BMP, TIFF and HEIC become WebP before they reach
   storage. No content-type or frontend changes needed.
 - **Converts existing images** — bulk-convert your library from the admin panel, with search,
@@ -34,15 +28,7 @@ media between local storage and S3.
 
 ## Install
 
-```bash
-npm install strapi-plugin-media-webp-convertor
-# or
-yarn add strapi-plugin-media-webp-convertor
-# or
-pnpm add strapi-plugin-media-webp-convertor
-```
-
-Enable it in `config/plugins.ts` (or `.js`):
+Add as a local workspace plugin or file dependency, then enable it in `config/plugins.ts` (or `.js`):
 
 ```ts
 export default {
@@ -424,14 +410,6 @@ re-enabled.
 
 ---
 
-## Support this project
-
-This plugin is free and maintained in my spare time. If it saves your team storage and bandwidth,
-or helps you pass a security review, you can [sponsor it on GitHub](https://github.com/sponsors/giri943).
-It keeps fixes and new Strapi versions coming.
-
----
-
 ## Development
 
 ```bash
@@ -453,9 +431,3 @@ Strapi release moves an upload endpoint again, `yarn test` is what should fail.
 
 `webpsave_buffer: no property named 'smart_deblock'` — harmless. libvips older than 8.14.5 doesn't
 recognise the property. Conversions still succeed.
-
----
-
-## License
-
-MIT
