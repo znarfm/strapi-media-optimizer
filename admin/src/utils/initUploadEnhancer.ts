@@ -5,6 +5,9 @@ import { PLUGIN_ID } from '../pluginId';
 import {
   clearUploadSession,
   getEditingAssetId,
+  getStagedUploadFiles,
+  isOptimizableImageFile,
+  openStagedUploadModal,
   patchUploadFetch,
   registerAsset,
   setGlobalSettings,
@@ -15,8 +18,17 @@ import {
 
 let bridgeRoot: Root | null = null;
 let bridgeHost: HTMLElement | null = null;
-let mountedDialog: Element | null = null;
+let mountedContainer: Element | null = null;
 let started = false;
+
+const approvedFiles = new WeakSet<File>();
+
+const isBatchApproved = (files: File[]) =>
+  files.length > 0 && files.every((file) => approvedFiles.has(file));
+
+const markBatchApproved = (files: File[]) => {
+  files.forEach((file) => approvedFiles.add(file));
+};
 
 const getAuthToken = (): string | null => {
   const fromStorage = localStorage.getItem('jwtToken');
@@ -110,6 +122,18 @@ const isUploadPendingModal = (root: Element) => {
   return hasImageAsset && hasEditButton;
 };
 
+const isLegacyAddAssetsDialog = (element: Element | null) => {
+  if (!element) return false;
+  const dialog = element.closest('[role="dialog"], [aria-modal="true"]');
+  if (!dialog) return false;
+  const text = dialog.textContent?.toLowerCase() ?? '';
+  return (
+    text.includes('add new assets') ||
+    text.includes('ready to upload') ||
+    text.includes('manage the assets before adding')
+  );
+};
+
 const isLikelyImageCard = (card: Element) => {
   const text = card.textContent?.toLowerCase() ?? '';
   return (
@@ -127,7 +151,7 @@ const isOptimizerMutationNode = (node: Node): boolean => {
   return Boolean(
     node.id === 'make-media-optimizer-upload-bridge' ||
       node.closest(
-        '#make-media-optimizer-upload-bridge, [data-optimizer-action-host], [data-optimizer-footer-host]'
+        '#make-media-optimizer-upload-bridge, [data-optimizer-action-host], [data-optimizer-footer-host], [data-optimizer-staged-modal]'
       )
   );
 };
@@ -245,7 +269,7 @@ const findUploadDialog = () => {
     ...document.querySelectorAll('[aria-modal="true"]'),
   ];
 
-  return candidates.find(isUploadPendingModal) ?? null;
+  return candidates.find((el) => !el.hasAttribute('data-optimizer-staged-modal') && isUploadPendingModal(el)) ?? null;
 };
 
 const cleanupEnhancerDom = () => {
@@ -258,35 +282,38 @@ const unmountBridge = () => {
   bridgeRoot = null;
   bridgeHost?.remove();
   bridgeHost = null;
-  mountedDialog = null;
+  mountedContainer = null;
   cleanupEnhancerDom();
   setUploadDialogElement(null);
   setUploadAssetCards([]);
 };
 
-const ensureBridge = (dialog: Element) => {
-  if (mountedDialog === dialog && bridgeRoot) {
+const ensureBridgeMountedOn = (container: Element, isDialog: boolean) => {
+  if (mountedContainer === container && bridgeRoot) {
     return;
   }
 
-  if (getEditingAssetId()) {
+  if (getEditingAssetId() || getStagedUploadFiles().length > 0) {
     return;
   }
 
   unmountBridge();
-  mountedDialog = dialog;
+  mountedContainer = container;
 
-  const dialogElement = dialog as HTMLElement;
-  if (getComputedStyle(dialogElement).position === 'static') {
-    dialogElement.style.position = 'relative';
+  if (isDialog) {
+    const dialogElement = container as HTMLElement;
+    if (getComputedStyle(dialogElement).position === 'static') {
+      dialogElement.style.position = 'relative';
+    }
+    setUploadDialogElement(dialogElement);
+  } else {
+    setUploadDialogElement(null);
   }
-
-  setUploadDialogElement(dialogElement);
 
   bridgeHost = document.createElement('div');
   bridgeHost.id = 'make-media-optimizer-upload-bridge';
   bridgeHost.style.cssText = 'display:none;';
-  dialog.appendChild(bridgeHost);
+  container.appendChild(bridgeHost);
 
   bridgeRoot = createRoot(bridgeHost);
   bridgeRoot.render(React.createElement(UploadEnhancerRoot));
@@ -386,16 +413,20 @@ const syncUploadModal = () => {
   const dialog = findUploadDialog();
 
   if (!dialog) {
-    if (getEditingAssetId()) {
+    if (getEditingAssetId() || getStagedUploadFiles().length > 0) {
       return;
     }
 
     clearUploadSession();
-    unmountBridge();
+    cleanupEnhancerDom();
+    setUploadAssetCards([]);
+    if (document.body) {
+      ensureBridgeMountedOn(document.body, false);
+    }
     return;
   }
 
-  ensureBridge(dialog);
+  ensureBridgeMountedOn(dialog, true);
   setUploadAssetCards(collectCards(dialog));
 };
 
@@ -413,6 +444,118 @@ const scheduleSyncUploadModal = () => {
   });
 };
 
+const isInsideMediaLibraryOrInput = (target: Element | null) => {
+  if (!target) return false;
+  if (window.location.pathname.includes('/plugins/upload')) return true;
+  if (target.closest('[data-testid="assets-dropzone"], [data-testid="editor-file-drop-zone"]')) {
+    return true;
+  }
+  return Boolean(
+    target.closest('[role="dialog"]') ||
+      document.querySelector('[data-testid="assets-dropzone"], [data-testid="editor-file-drop-zone"]') ||
+      target.tagName === 'INPUT'
+  );
+};
+
+const attachV2UploadInterceptors = () => {
+  document.addEventListener(
+    'change',
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || target.type !== 'file') {
+        return;
+      }
+
+      const files = Array.from(target.files ?? []);
+      if (files.length === 0 || isBatchApproved(files)) {
+        return;
+      }
+
+      if (isLegacyAddAssetsDialog(target)) {
+        return;
+      }
+
+      if (!files.some(isOptimizableImageFile)) {
+        return;
+      }
+
+      event.stopImmediatePropagation();
+      event.preventDefault();
+
+      if (document.body) {
+        ensureBridgeMountedOn(document.body, false);
+      }
+
+      openStagedUploadModal(
+        files,
+        () => {
+          markBatchApproved(files);
+          const dt = new DataTransfer();
+          files.forEach((f) => dt.items.add(f));
+          target.files = dt.files;
+          target.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+        () => {
+          target.value = '';
+        }
+      );
+    },
+    true
+  );
+
+  document.addEventListener(
+    'drop',
+    (event) => {
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      if (files.length === 0 || isBatchApproved(files)) {
+        return;
+      }
+
+      const targetEl = event.target instanceof Element ? event.target : null;
+      if (isLegacyAddAssetsDialog(targetEl)) {
+        return;
+      }
+
+      if (!isInsideMediaLibraryOrInput(targetEl)) {
+        return;
+      }
+
+      if (!files.some(isOptimizableImageFile)) {
+        return;
+      }
+
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      document.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+
+      if (document.body) {
+        ensureBridgeMountedOn(document.body, false);
+      }
+
+      const dropTarget = event.target;
+      openStagedUploadModal(
+        files,
+        () => {
+          markBatchApproved(files);
+          const dt = new DataTransfer();
+          files.forEach((f) => dt.items.add(f));
+          dropTarget?.dispatchEvent(
+            new DragEvent('drop', {
+              bubbles: true,
+              cancelable: true,
+              dataTransfer: dt,
+            })
+          );
+        },
+        () => {
+          // Cancelled by user; drop is not replayed.
+        }
+      );
+    },
+    true
+  );
+};
+
 export const initUploadEnhancer = () => {
   if (started || typeof window === 'undefined') {
     return;
@@ -420,6 +563,7 @@ export const initUploadEnhancer = () => {
 
   started = true;
   patchUploadFetch();
+  attachV2UploadInterceptors();
 
   const boot = () => {
     void loadGlobalSettings();

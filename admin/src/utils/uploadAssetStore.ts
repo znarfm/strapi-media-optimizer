@@ -14,6 +14,15 @@ export interface UploadAssetEntry {
   footerHost?: HTMLElement;
 }
 
+export interface StagedUploadFile {
+  assetId: string;
+  file: File;
+  previewUrl: string;
+  isImage: boolean;
+  width?: number;
+  height?: number;
+}
+
 const DEFAULT_GLOBAL_SETTINGS: GlobalOptimizationSettings = {
   defaultChoice: 'global',
   defaultMode: 'webp',
@@ -30,6 +39,11 @@ const assetPreferencesByFileKey = new Map<string, AssetOptimizationPreference>()
 
 let cards: UploadAssetEntry[] = [];
 let cardsSnapshot: UploadAssetEntry[] = [];
+let stagedFiles: StagedUploadFile[] = [];
+let stagedFilesSnapshot: StagedUploadFile[] = [];
+let stagedConfirmCallback: (() => void) | null = null;
+let stagedCancelCallback: (() => void) | null = null;
+
 const listeners = new Set<() => void>();
 let dialogElement: HTMLElement | null = null;
 let editingAssetId: string | null = null;
@@ -41,6 +55,7 @@ const STABLE_EMPTY_DRAFT: AssetOptimizationPreference = Object.freeze({
 });
 
 let fetchPatched = false;
+let xhrPatched = false;
 
 export const buildFileKey = (name: string, size: number, lastModified: number) =>
   `${name}::${size}::${lastModified}`;
@@ -57,6 +72,8 @@ export const subscribeUploadAssets = (listener: () => void) => {
 };
 
 export const getUploadAssetCards = () => cardsSnapshot;
+
+export const getStagedUploadFiles = () => stagedFilesSnapshot;
 
 export const getGlobalSettings = () => globalSettings;
 
@@ -119,6 +136,99 @@ export const registerAsset = (
   if (dimensions?.width && dimensions?.height) {
     assetDimensionsById.set(assetId, dimensions);
   }
+};
+
+export const isOptimizableImageFile = (file: File) => {
+  if (file.type && /^image\/(jpeg|jpg|png|webp|gif|bmp|tiff|avif|heic|heif)$/i.test(file.type)) {
+    return true;
+  }
+  return /\.(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)$/i.test(file.name);
+};
+
+export const openStagedUploadModal = (
+  files: File[],
+  onConfirm: () => void,
+  onCancel: () => void
+) => {
+  stagedFiles.forEach((entry) => {
+    if (entry.previewUrl) {
+      URL.revokeObjectURL(entry.previewUrl);
+    }
+  });
+
+  stagedConfirmCallback = onConfirm;
+  stagedCancelCallback = onCancel;
+
+  stagedFiles = files.map((file) => {
+    const assetId = crypto.randomUUID();
+    const isImage = isOptimizableImageFile(file);
+    const previewUrl = isImage ? URL.createObjectURL(file) : '';
+    registerAsset(assetId, file.name);
+    return { assetId, file, previewUrl, isImage };
+  });
+  stagedFilesSnapshot = stagedFiles.slice();
+  notify();
+};
+
+export const updateStagedFileDimensions = (
+  assetId: string,
+  width: number,
+  height: number
+) => {
+  if (!width || !height) return;
+  assetDimensionsById.set(assetId, { width, height });
+
+  let changed = false;
+  stagedFiles = stagedFiles.map((entry) => {
+    if (entry.assetId === assetId && (entry.width !== width || entry.height !== height)) {
+      changed = true;
+      return { ...entry, width, height };
+    }
+    return entry;
+  });
+
+  if (changed) {
+    stagedFilesSnapshot = stagedFiles.slice();
+    notify();
+  }
+};
+
+const cleanupStagedFiles = () => {
+  stagedFiles.forEach((entry) => {
+    if (entry.previewUrl) {
+      URL.revokeObjectURL(entry.previewUrl);
+    }
+  });
+  stagedFiles = [];
+  stagedFilesSnapshot = [];
+  editingAssetId = null;
+  draftPreference = null;
+};
+
+export const confirmStagedUpload = () => {
+  stagedFiles.forEach((entry) => {
+    const preference = getAssetPreference(entry.assetId);
+    assetPreferencesByFileKey.set(
+      buildFileKey(entry.file.name, entry.file.size, entry.file.lastModified),
+      structuredClone(preference)
+    );
+  });
+
+  const confirm = stagedConfirmCallback;
+  stagedConfirmCallback = null;
+  stagedCancelCallback = null;
+  cleanupStagedFiles();
+  notify();
+  confirm?.();
+};
+
+export const cancelStagedUpload = () => {
+  const cancel = stagedCancelCallback;
+  stagedConfirmCallback = null;
+  stagedCancelCallback = null;
+  cleanupStagedFiles();
+  notify();
+  cancel?.();
 };
 
 export const getUploadDialogElement = () => dialogElement;
@@ -223,6 +333,10 @@ export const setUploadAssetCards = (nextCards: UploadAssetEntry[]) => {
 };
 
 export const clearUploadSession = () => {
+  if (stagedFiles.length > 0) {
+    return;
+  }
+
   assetPreferencesById.clear();
   assetNamesById.clear();
   assetDimensionsById.clear();
@@ -287,26 +401,28 @@ const resolvePreferenceForFile = (
   index: number,
   batchSize: number
 ): AssetOptimizationPreference => {
+  const fileKey = buildFileKey(file.name, file.size, file.lastModified);
+  const byFileKey = assetPreferencesByFileKey.get(fileKey);
+  if (byFileKey) {
+    return byFileKey;
+  }
+
+  const parsedName = String(parsed.name ?? file.name);
+  const parsedFileKey = buildFileKey(parsedName, file.size, file.lastModified);
+  const byParsedFileKey = assetPreferencesByFileKey.get(parsedFileKey);
+  if (byParsedFileKey) {
+    return byParsedFileKey;
+  }
+
   const card = findCardForFile(file, parsed, index, batchSize);
 
   if (card) {
     const byCard = assetPreferencesById.get(card.assetId);
 
     if (byCard) {
-      assetPreferencesByFileKey.set(
-        buildFileKey(file.name, file.size, file.lastModified),
-        byCard
-      );
+      assetPreferencesByFileKey.set(fileKey, byCard);
       return byCard;
     }
-  }
-
-  const name = String(parsed.name ?? file.name);
-  const fileKey = buildFileKey(name, file.size, file.lastModified);
-
-  const byFileKey = assetPreferencesByFileKey.get(fileKey);
-  if (byFileKey) {
-    return byFileKey;
   }
 
   const assetId = parsed.optimizerAssetId;
@@ -318,7 +434,7 @@ const resolvePreferenceForFile = (
     }
   }
 
-  const byName = findPreferenceByAssetName(name, file);
+  const byName = findPreferenceByAssetName(parsedName, file);
   if (byName) {
     return byName;
   }
@@ -368,7 +484,120 @@ const isMediaUploadRequest = (url: string, method?: string) => {
   }
 };
 
+const transformUploadFormData = (sourceFormData: FormData): FormData => {
+  const nextFormData = new FormData();
+  const files: File[] = [];
+  const fileInfos: string[] = [];
+
+  sourceFormData.forEach((value, key) => {
+    if (key === 'files' && value instanceof File) {
+      files.push(value);
+    } else if (key === 'fileInfo' && typeof value === 'string') {
+      fileInfos.push(value);
+    }
+  });
+
+  const preferencesPayload: Array<{
+    assetId?: string;
+    fileName: string;
+    preference: AssetOptimizationPreference;
+  }> = [];
+
+  files.forEach((file, index) => {
+    nextFormData.append('files', file);
+
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(fileInfos[index] ?? '{}') as Record<string, unknown>;
+    } catch {
+      parsed = {};
+    }
+
+    const card = findCardForFile(file, parsed, index, files.length);
+
+    let assetId = parsed.optimizerAssetId as string | undefined;
+    if (!assetId && card) {
+      assetId = card.assetId;
+    }
+
+    if (!assetId) {
+      const name = String(parsed.name ?? file.name);
+      for (const [id, assetName] of assetNamesById.entries()) {
+        if (namesMatch(assetName, name) || namesMatch(assetName, file.name)) {
+          assetId = id;
+          break;
+        }
+      }
+    }
+
+    if (assetId) {
+      parsed.optimizerAssetId = assetId;
+    }
+
+    const preference = resolvePreferenceForFile(file, parsed, index, files.length);
+
+    preferencesPayload.push({
+      assetId,
+      fileName: file.name,
+      preference,
+    });
+
+    nextFormData.append(
+      'fileInfo',
+      JSON.stringify(buildFileInfoPayload(parsed, preference))
+    );
+  });
+
+  nextFormData.append('imageOptimizerPreferences', JSON.stringify(preferencesPayload));
+
+  sourceFormData.forEach((value, key) => {
+    if (key !== 'files' && key !== 'fileInfo') {
+      nextFormData.append(key, value);
+    }
+  });
+
+  return nextFormData;
+};
+
+export const patchUploadXHR = () => {
+  if (xhrPatched || typeof window === 'undefined' || typeof XMLHttpRequest === 'undefined') {
+    return;
+  }
+
+  xhrPatched = true;
+  const originalOpen = XMLHttpRequest.prototype.open;
+  const originalSend = XMLHttpRequest.prototype.send;
+
+  XMLHttpRequest.prototype.open = function (
+    this: XMLHttpRequest & { __optimizerMethod?: string; __optimizerUrl?: string },
+    method: string,
+    url: string | URL,
+    ...rest: unknown[]
+  ) {
+    this.__optimizerMethod = method;
+    this.__optimizerUrl = typeof url === 'string' ? url : url.href;
+    return (originalOpen as (...args: unknown[]) => void).apply(this, [method, url, ...rest]);
+  };
+
+  XMLHttpRequest.prototype.send = function (
+    this: XMLHttpRequest & { __optimizerMethod?: string; __optimizerUrl?: string },
+    body?: Document | XMLHttpRequestBodyInit | null
+  ) {
+    if (
+      this.__optimizerUrl &&
+      isMediaUploadRequest(this.__optimizerUrl, this.__optimizerMethod) &&
+      body instanceof FormData
+    ) {
+      return originalSend.call(this, transformUploadFormData(body));
+    }
+
+    return originalSend.call(this, body);
+  };
+};
+
 export const patchUploadFetch = () => {
+  patchUploadXHR();
+
   if (fetchPatched || typeof window === 'undefined') {
     return;
   }
@@ -388,76 +617,10 @@ export const patchUploadFetch = () => {
     const body = init?.body ?? request?.body;
 
     if (isMediaUploadRequest(url, method) && body instanceof FormData) {
-      const sourceFormData = body;
-      const nextFormData = new FormData();
-      const files: File[] = [];
-      const fileInfos: string[] = [];
-
-      sourceFormData.forEach((value, key) => {
-        if (key === 'files' && value instanceof File) {
-          files.push(value);
-        } else if (key === 'fileInfo' && typeof value === 'string') {
-          fileInfos.push(value);
-        }
-      });
-
-      const preferencesPayload: Array<{
-        assetId?: string;
-        fileName: string;
-        preference: AssetOptimizationPreference;
-      }> = [];
-
-      files.forEach((file, index) => {
-        nextFormData.append('files', file);
-
-        const parsed = JSON.parse(fileInfos[index] ?? '{}') as Record<string, unknown>;
-        const card = findCardForFile(file, parsed, index, files.length);
-
-        let assetId = parsed.optimizerAssetId as string | undefined;
-        if (!assetId && card) {
-          assetId = card.assetId;
-        }
-
-        if (!assetId) {
-          const name = String(parsed.name ?? file.name);
-          for (const [id, assetName] of assetNamesById.entries()) {
-            if (namesMatch(assetName, name) || namesMatch(assetName, file.name)) {
-              assetId = id;
-              break;
-            }
-          }
-        }
-
-        if (assetId) {
-          parsed.optimizerAssetId = assetId;
-        }
-
-        const preference = resolvePreferenceForFile(file, parsed, index, files.length);
-
-        preferencesPayload.push({
-          assetId,
-          fileName: file.name,
-          preference,
-        });
-
-        nextFormData.append(
-          'fileInfo',
-          JSON.stringify(buildFileInfoPayload(parsed, preference))
-        );
-      });
-
-      nextFormData.append('imageOptimizerPreferences', JSON.stringify(preferencesPayload));
-
-      sourceFormData.forEach((value, key) => {
-        if (key !== 'files' && key !== 'fileInfo') {
-          nextFormData.append(key, value);
-        }
-      });
-
       return originalFetch(input, {
         ...init,
         method: method ?? init?.method ?? 'POST',
-        body: nextFormData,
+        body: transformUploadFormData(body),
       });
     }
 
