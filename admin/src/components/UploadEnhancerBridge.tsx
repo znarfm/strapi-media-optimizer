@@ -105,7 +105,7 @@ const StagedCardControls = ({ entry }: { entry: StagedUploadFile }) => {
 
   return (
     <Flex direction="column" alignItems="stretch" gap={2} paddingTop={1}>
-      <Flex background="neutral100" padding={1} hasRadius gap={1}>
+      <Flex background="neutral100" padding={1} hasRadius gap={1} style={{ width: '100%', minWidth: 0 }}>
         {(['global', 'original', 'custom'] as OptimizationChoice[]).map((choice) => {
           const active = pref.choice === choice;
           const label =
@@ -116,7 +116,7 @@ const StagedCardControls = ({ entry }: { entry: StagedUploadFile }) => {
               size="S"
               variant={active ? 'default' : 'ghost'}
               onClick={() => setAssetChoiceDirect(entry.assetId, choice)}
-              fullWidth
+              style={{ flex: 1, minWidth: 0, paddingLeft: 8, paddingRight: 8 }}
             >
               {label}
             </Button>
@@ -302,7 +302,7 @@ export const UploadEnhancerBridge = () => {
             {stagedFiles.map((entry) => (
               <Grid.Item
                 key={entry.assetId}
-                col={stagedFiles.length === 1 ? 12 : 4}
+                col={stagedFiles.length === 1 ? 12 : 6}
                 s={stagedFiles.length === 1 ? 12 : 6}
                 xs={12}
                 direction="column"
