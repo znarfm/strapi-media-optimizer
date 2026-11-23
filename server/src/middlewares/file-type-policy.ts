@@ -1,6 +1,10 @@
-import FileType from 'file-type';
 import { extensionSegments } from './filename-safety';
-import { TYPE_SNIFF_BYTES, readHeadBytes, type UploadFile } from './upload-file';
+import {
+  TYPE_SNIFF_BYTES,
+  detectMimeFromBuffer,
+  readHeadBytes,
+  type UploadFile,
+} from './upload-file';
 
 /**
  * Default-deny type policy for uploads.
@@ -354,7 +358,7 @@ export async function applyFileTypePolicy(
   // Gate 3b — the bytes must be the format the extension claims.
   let detected: string | undefined;
   try {
-    detected = (await FileType.fromBuffer(head))?.mime;
+    detected = await detectMimeFromBuffer(head);
   } catch {
     detected = undefined;
   }

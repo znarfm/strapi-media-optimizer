@@ -1,4 +1,3 @@
-import FileType from 'file-type';
 import { readFile, writeFile } from 'fs/promises';
 import path from 'path';
 import { getSharp } from '../host-sharp';
@@ -16,6 +15,7 @@ import { inspectPdfUpload, isPdfFile } from './pdf-validation';
 import { SVG_MIME_TYPES, hasSvgSignature, isSvgFile, validateSvgFile } from './svg-validation';
 import {
   TYPE_SNIFF_BYTES,
+  detectMimeFromBuffer,
   readHeadBytes,
   type UploadFile,
 } from './upload-file';
@@ -58,8 +58,7 @@ function isHeicHeifExtension(filename: string) {
 async function detectMimeFromBytes(file: UploadFile): Promise<string | undefined> {
   if (!file.buffer && !file.filepath) return undefined;
   const head = await readHeadBytes(file, TYPE_SNIFF_BYTES);
-  const detected = await FileType.fromBuffer(head);
-  return detected?.mime;
+  return detectMimeFromBuffer(head);
 }
 
 export async function isImageFile(file: UploadFile): Promise<boolean> {

@@ -60,3 +60,17 @@ export async function resolveUploadSize(file: UploadFile): Promise<number> {
   if (file.buffer) return file.buffer.length;
   return (await stat(file.filepath)).size;
 }
+
+type FileTypeFromBufferFn = (buffer: Uint8Array) => Promise<{ mime: string } | undefined>;
+let cachedFileTypeFromBuffer: FileTypeFromBufferFn | null = null;
+
+/**
+ * Lazy ESM import of `file-type` so the CommonJS server bundle works across Node 18+.
+ */
+export async function detectMimeFromBuffer(head: Buffer): Promise<string | undefined> {
+  if (!cachedFileTypeFromBuffer) {
+    const mod = await import('file-type');
+    cachedFileTypeFromBuffer = mod.fileTypeFromBuffer;
+  }
+  return (await cachedFileTypeFromBuffer(head))?.mime;
+}
