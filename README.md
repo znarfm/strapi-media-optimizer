@@ -20,10 +20,8 @@ Built on top of [strapi-plugin-media-webp-convertor](https://github.com/giri943/
 
 ## Installation
 
-Add the plugin to your Strapi project (workspace, `file:` dependency, or `yalc`):
-
 ```bash
-npm install make-media-optimizer
+npm install github:make-tech/make-media-optimizer --allow-git=root
 ```
 
 ## Setup
