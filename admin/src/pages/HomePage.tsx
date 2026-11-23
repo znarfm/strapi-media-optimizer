@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Alert,
+  Badge,
   Box,
   Button,
   Checkbox,
   Divider,
   Field,
   Flex,
+  Grid,
+  NumberInput,
   ProgressBar,
   SingleSelect,
   SingleSelectOption,
   Tabs,
+  TextInput,
   Typography,
 } from '@strapi/design-system';
-import { Layouts } from '@strapi/strapi/admin';
+import { Check } from '@strapi/icons';
+import { Layouts, useNotification } from '@strapi/strapi/admin';
 import type { OptimizationChoice, OptimizationMode } from '../pluginId';
 import { setGlobalSettings } from '../utils/uploadAssetStore';
 import {
@@ -33,7 +38,6 @@ import {
   type ConversionStats,
   type ConversionFile,
   type SettingsLimits,
-  type UploadLimitInfo,
 } from '../utils/pluginRequest';
 
 /* ------------------------------------------------------------------ */
@@ -41,6 +45,7 @@ import {
 /* ------------------------------------------------------------------ */
 
 const UploadOptimizationPanel = () => {
+  const { toggleNotification } = useNotification();
   /** Ranges come from the server with the settings payload — never hardcoded here. */
   const [limits, setLimits] = useState<SettingsLimits>({
     minSvgSizeMb: 1,
@@ -55,7 +60,6 @@ const UploadOptimizationPanel = () => {
     supportedFileExtensionGroups: [],
     defaultFileExtensions: [],
   });
-  const [uploadLimit, setUploadLimit] = useState<UploadLimitInfo | null>(null);
   const [defaultChoice, setDefaultChoice] = useState<OptimizationChoice>('global');
   const [defaultMode, setDefaultMode] = useState<OptimizationMode>('webp');
   const [quality, setQuality] = useState(82);
@@ -67,21 +71,18 @@ const UploadOptimizationPanel = () => {
   const [maxSvgSize, setMaxSvgSize] = useState('5');
   const [typePolicy, setTypePolicy] = useState(true);
   const [allowedExtensions, setAllowedExtensions] = useState<string[]>([]);
+  const [showAdvancedExtensions, setShowAdvancedExtensions] = useState(false);
   const [blockMultiExt, setBlockMultiExt] = useState(true);
   const [randomizeNames, setRandomizeNames] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [msgVariant, setMsgVariant] = useState<'success' | 'danger'>('success');
 
   const load = useCallback(async () => {
     setLoading(true);
-    setMsg(null);
     try {
-      const { settings: s, limits: l, uploadLimit: ul } = await getSettings();
+      const { settings: s, limits: l } = await getSettings();
       setLimits(l);
-      setUploadLimit(ul);
-      setDefaultChoice(s.defaultChoice ?? (s.webpConversionEnabled ? 'global' : 'original'));
+      setDefaultChoice(s.defaultChoice === 'original' ? 'original' : 'global');
       setDefaultMode(s.defaultMode ?? 'webp');
       setQuality(s.webpQuality);
       setJpegQuality(s.jpegQuality ?? 80);
@@ -94,12 +95,14 @@ const UploadOptimizationPanel = () => {
       setBlockMultiExt(s.blockMultipleExtensions);
       setRandomizeNames(s.randomizeStoredFilenames);
     } catch (e) {
-      setMsgVariant('danger');
-      setMsg(e instanceof Error ? e.message : 'Failed to load settings');
+      toggleNotification({
+        type: 'danger',
+        message: e instanceof Error ? e.message : 'Failed to load settings',
+      });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toggleNotification]);
 
   const toggleExtension = (ext: string, on: boolean) => {
     setAllowedExtensions((prev) => {
@@ -130,17 +133,20 @@ const UploadOptimizationPanel = () => {
       parsedSvgSize < limits.minSvgSizeMb ||
       parsedSvgSize > limits.maxSvgSizeMb
     ) {
-      setMsgVariant('danger');
-      setMsg(`Maximum SVG size must be between ${limits.minSvgSizeMb} and ${limits.maxSvgSizeMb} MB.`);
+      toggleNotification({
+        type: 'danger',
+        message: `Maximum SVG size must be between ${limits.minSvgSizeMb} and ${limits.maxSvgSizeMb} MB.`,
+      });
       return;
     }
     if (typePolicy && allowedExtensions.length === 0) {
-      setMsgVariant('danger');
-      setMsg('Select at least one allowed file type, or turn the allow-list off.');
+      toggleNotification({
+        type: 'danger',
+        message: 'Select at least one allowed file type, or turn the allow-list off.',
+      });
       return;
     }
     setSaving(true);
-    setMsg(null);
     try {
       const saved = await putSettings({
         defaultChoice,
@@ -166,11 +172,15 @@ const UploadOptimizationPanel = () => {
       });
       setMaxSvgSize(String(saved.maxSvgSizeMb));
       setAllowedExtensions(saved.allowedFileExtensions ?? []);
-      setMsgVariant('success');
-      setMsg('Settings saved.');
+      toggleNotification({
+        type: 'success',
+        message: 'Settings saved.',
+      });
     } catch (e) {
-      setMsgVariant('danger');
-      setMsg(e instanceof Error ? e.message : 'Save failed');
+      toggleNotification({
+        type: 'danger',
+        message: e instanceof Error ? e.message : 'Save failed',
+      });
     } finally {
       setSaving(false);
     }
@@ -179,206 +189,208 @@ const UploadOptimizationPanel = () => {
   return (
     <Box background="neutral0" padding={6} hasRadius shadow="filterShadow">
       <Flex direction="column" alignItems="stretch" gap={6}>
+        <Flex justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
+          <Box>
+            <Typography variant="delta" tag="h2">Upload optimization</Typography>
+            <Box paddingTop={1}>
+              <Typography variant="pi" textColor="neutral600">
+                Global defaults for new uploads. Can be overridden per image in the upload dialog.
+              </Typography>
+            </Box>
+          </Box>
+          <Button
+            variant="tertiary"
+            size="S"
+            disabled={
+              loading ||
+              saving ||
+              (defaultChoice === 'global' &&
+                defaultMode === 'webp' &&
+                quality === 82 &&
+                jpegQuality === 80 &&
+                pngCompressionLevel === 9)
+            }
+            onClick={() => {
+              setDefaultChoice('global');
+              setDefaultMode('webp');
+              setQuality(82);
+              setJpegQuality(80);
+              setPngCompressionLevel(9);
+            }}
+          >
+            Reset to defaults
+          </Button>
+        </Flex>
+
+        <Divider />
+
+        <Grid.Root gap={4}>
+          <Grid.Item col={6} s={12} xs={12} direction="column" alignItems="stretch">
+            <Field.Root
+              name="defaultChoice"
+              hint="Default behavior for new image uploads."
+            >
+              <Field.Label>Default upload choice</Field.Label>
+              <SingleSelect
+                value={defaultChoice}
+                onChange={(v: string | number) => setDefaultChoice(v as OptimizationChoice)}
+                disabled={loading || saving}
+              >
+                <SingleSelectOption value="global">Apply global settings</SingleSelectOption>
+                <SingleSelectOption value="original">Keep original</SingleSelectOption>
+              </SingleSelect>
+              <Field.Hint />
+            </Field.Root>
+          </Grid.Item>
+
+          <Grid.Item col={6} s={12} xs={12} direction="column" alignItems="stretch">
+            <Field.Root
+              name="defaultMode"
+              hint="WebP converts format; Compress keeps original format."
+            >
+              <Field.Label>Global optimization format</Field.Label>
+              <SingleSelect
+                value={defaultMode}
+                onChange={(v: string | number) => setDefaultMode(v as OptimizationMode)}
+                disabled={loading || saving}
+              >
+                <SingleSelectOption value="webp">Convert to WebP</SingleSelectOption>
+                <SingleSelectOption value="compress">Compress (keep format)</SingleSelectOption>
+              </SingleSelect>
+              <Field.Hint />
+            </Field.Root>
+          </Grid.Item>
+        </Grid.Root>
+
+        <Grid.Root gap={4}>
+          <Grid.Item col={4} s={6} xs={12} direction="column" alignItems="stretch">
+            <Field.Root
+              name="webpQuality"
+              hint={`Range ${limits.minWebpQuality}–${limits.maxWebpQuality}. Default 82.`}
+            >
+              <Flex justifyContent="space-between" alignItems="center">
+                <Field.Label>WebP quality</Field.Label>
+                {quality !== 82 && (
+                  <Button
+                    variant="ghost"
+                    size="S"
+                    disabled={loading || saving}
+                    onClick={() => setQuality(82)}
+                  >
+                    Default (82)
+                  </Button>
+                )}
+              </Flex>
+              <NumberInput
+                value={quality}
+                min={limits.minWebpQuality}
+                max={limits.maxWebpQuality}
+                step={1}
+                disabled={loading || saving}
+                onValueChange={(v: number | undefined) => {
+                  if (v !== undefined) setQuality(v);
+                }}
+              />
+              <Field.Hint />
+            </Field.Root>
+          </Grid.Item>
+
+          <Grid.Item col={4} s={6} xs={12} direction="column" alignItems="stretch">
+            <Field.Root
+              name="jpegQuality"
+              hint={`Range ${limits.minJpegQuality}–${limits.maxJpegQuality}. Default 80.`}
+            >
+              <Flex justifyContent="space-between" alignItems="center">
+                <Field.Label>JPEG quality</Field.Label>
+                {jpegQuality !== 80 && (
+                  <Button
+                    variant="ghost"
+                    size="S"
+                    disabled={loading || saving}
+                    onClick={() => setJpegQuality(80)}
+                  >
+                    Default (80)
+                  </Button>
+                )}
+              </Flex>
+              <NumberInput
+                value={jpegQuality}
+                min={limits.minJpegQuality}
+                max={limits.maxJpegQuality}
+                step={1}
+                disabled={loading || saving}
+                onValueChange={(v: number | undefined) => {
+                  if (v !== undefined) setJpegQuality(v);
+                }}
+              />
+              <Field.Hint />
+            </Field.Root>
+          </Grid.Item>
+
+          <Grid.Item col={4} s={6} xs={12} direction="column" alignItems="stretch">
+            <Field.Root
+              name="pngCompressionLevel"
+              hint={`Range ${limits.minPngCompressionLevel}–${limits.maxPngCompressionLevel}. Default 9.`}
+            >
+              <Flex justifyContent="space-between" alignItems="center">
+                <Field.Label>PNG compression</Field.Label>
+                {pngCompressionLevel !== 9 && (
+                  <Button
+                    variant="ghost"
+                    size="S"
+                    disabled={loading || saving}
+                    onClick={() => setPngCompressionLevel(9)}
+                  >
+                    Default (9)
+                  </Button>
+                )}
+              </Flex>
+              <NumberInput
+                value={pngCompressionLevel}
+                min={limits.minPngCompressionLevel}
+                max={limits.maxPngCompressionLevel}
+                step={1}
+                disabled={loading || saving}
+                onValueChange={(v: number | undefined) => {
+                  if (v !== undefined) setPngCompressionLevel(v);
+                }}
+              />
+              <Field.Hint />
+            </Field.Root>
+          </Grid.Item>
+        </Grid.Root>
+
+        <Divider />
+
         <Box>
-          <Typography variant="delta" tag="h2">Upload optimization</Typography>
+          <Typography variant="delta" tag="h2">Upload security</Typography>
           <Box paddingTop={1}>
-            <Typography variant="omega" textColor="neutral600">
-              Configure the default upload optimization behavior and global quality profile. Each
-              image can also be overridden individually in the Media Library upload dialog.
+            <Typography variant="pi" textColor="neutral600">
+              Validates magic bytes, scans SVG/PDF for scripts, and blocks unapproved file types.
             </Typography>
           </Box>
         </Box>
 
-        <Divider />
-
-        <div style={gridRow}>
-          <Field.Root
-            name="defaultChoice"
-            hint="Pre-selected option when opening the Media Library upload dialog for a new image."
+        <Flex direction="column" alignItems="stretch" gap={3}>
+          <Checkbox
+            checked={pdfValidation}
+            onCheckedChange={(v: boolean | 'indeterminate') => setPdfValidation(v === true)}
+            disabled={loading || saving}
           >
-            <Field.Label>Default upload choice</Field.Label>
-            <SingleSelect
-              value={defaultChoice}
-              onChange={(v: string | number) => setDefaultChoice(v as OptimizationChoice)}
-              disabled={loading || saving}
-            >
-              <SingleSelectOption value="global">Apply global settings</SingleSelectOption>
-              <SingleSelectOption value="original">Keep original</SingleSelectOption>
-              <SingleSelectOption value="custom">Custom</SingleSelectOption>
-            </SingleSelect>
-            <Field.Hint />
-          </Field.Root>
+            Validate PDF magic bytes
+          </Checkbox>
 
-          <Field.Root
-            name="defaultMode"
-            hint="Convert to WebP transforms raster images to .webp; Compress keeps the original format."
-          >
-            <Field.Label>Global optimization format</Field.Label>
-            <SingleSelect
-              value={defaultMode}
-              onChange={(v: string | number) => setDefaultMode(v as OptimizationMode)}
-              disabled={loading || saving}
-            >
-              <SingleSelectOption value="webp">Convert to WebP</SingleSelectOption>
-              <SingleSelectOption value="compress">Compress (keep format)</SingleSelectOption>
-            </SingleSelect>
-            <Field.Hint />
-          </Field.Root>
-        </div>
-
-        <div style={gridRow}>
-          <Box>
-            <Field.Root name="webpQuality">
-              <Field.Label>WebP quality — {quality}</Field.Label>
-              <Box paddingTop={2} style={{ maxWidth: 360 }}>
-                <input
-                  type="range"
-                  min={limits.minWebpQuality}
-                  max={limits.maxWebpQuality}
-                  step={1}
-                  value={quality}
-                  disabled={loading || saving}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setQuality(Number(e.target.value))}
-                  style={{ width: '100%', accentColor: '#4945ff', cursor: 'pointer' }}
-                />
-              </Box>
-              <Box paddingTop={1}>
-                <Typography variant="pi" textColor="neutral500">
-                  75–90 recommended. Default 82.
-                </Typography>
-              </Box>
-            </Field.Root>
-          </Box>
-
-          <Box>
-            <Field.Root name="jpegQuality">
-              <Field.Label>JPEG quality — {jpegQuality}</Field.Label>
-              <Box paddingTop={2} style={{ maxWidth: 360 }}>
-                <input
-                  type="range"
-                  min={limits.minJpegQuality}
-                  max={limits.maxJpegQuality}
-                  step={1}
-                  value={jpegQuality}
-                  disabled={loading || saving}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                    setJpegQuality(Number(e.target.value))
-                  }
-                  style={{ width: '100%', accentColor: '#4945ff', cursor: 'pointer' }}
-                />
-              </Box>
-              <Box paddingTop={1}>
-                <Typography variant="pi" textColor="neutral500">
-                  Used in Compress mode for JPEG files. Default 80.
-                </Typography>
-              </Box>
-            </Field.Root>
-          </Box>
-
-          <Box>
-            <Field.Root name="pngCompressionLevel">
-              <Field.Label>PNG compression level — {pngCompressionLevel}</Field.Label>
-              <Box paddingTop={2} style={{ maxWidth: 360 }}>
-                <input
-                  type="range"
-                  min={limits.minPngCompressionLevel}
-                  max={limits.maxPngCompressionLevel}
-                  step={1}
-                  value={pngCompressionLevel}
-                  disabled={loading || saving}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                    setPngCompressionLevel(Number(e.target.value))
-                  }
-                  style={{ width: '100%', accentColor: '#4945ff', cursor: 'pointer' }}
-                />
-              </Box>
-              <Box paddingTop={1}>
-                <Typography variant="pi" textColor="neutral500">
-                  0–9 (higher = smaller file, slower). Used in Compress mode for PNG files. Default 9.
-                </Typography>
-              </Box>
-            </Field.Root>
-          </Box>
-        </div>
-
-        <Divider />
-
-        <Box>
-          <Typography variant="delta" tag="h2">Document validation</Typography>
-          <Box paddingTop={1}>
-            <Typography variant="omega" textColor="neutral600">
-              PDF uploads are checked against their magic bytes — the file must start with the
-              <code> %PDF-</code> signature and end with the <code>%%EOF</code> trailer. Files disguised
-              as another type, and PDFs that are truncated or corrupt, are rejected before Strapi stores them.
-            </Typography>
-          </Box>
-        </Box>
-
-        <Checkbox
-          checked={pdfValidation}
-          onCheckedChange={(v: boolean | 'indeterminate') => setPdfValidation(v === true)}
-          disabled={loading || saving}
-        >
-          Validate PDF uploads
-        </Checkbox>
-
-        <Box>
           <Checkbox
             checked={blockActiveContent}
             onCheckedChange={(v: boolean | 'indeterminate') => setBlockActiveContent(v === true)}
             disabled={loading || saving || !pdfValidation}
           >
-            Reject PDFs containing JavaScript or launch actions
+            Reject PDFs with JavaScript or launch actions
           </Checkbox>
-          <Box paddingTop={1}>
-            <Typography variant="pi" textColor="neutral500">
-              Covers compressed PDFs too, at any file size — the scan streams, so a large PDF is
-              checked as thoroughly as a small one. Interactive PDF forms that use scripts for field
-              validation will be rejected — untick this if you need to publish one.
-            </Typography>
-          </Box>
-        </Box>
 
-        <Divider />
-
-        <Box>
-          <Typography variant="delta" tag="h2">Upload size</Typography>
-          <Box paddingTop={1}>
-            <Typography variant="omega" textColor="neutral600">
-              The plugin applies no size limit of its own — it uses whatever your project allows, so
-              there is one value to change and one place to change it.
-            </Typography>
-          </Box>
-        </Box>
-
-        <Box padding={4} background="neutral100" hasRadius>
-          {uploadLimit ? (
-            <>
-              <Typography variant="omega" fontWeight="bold" textColor="neutral800">
-                Maximum upload size: {uploadLimit.formatted}
-              </Typography>
-              <Box paddingTop={1}>
-                <Typography variant="pi" textColor="neutral600">
-                  Inherited from {uploadLimit.source}. To change it, set{' '}
-                  <code>formidable.maxFileSize</code> on <code>strapi::body</code> in{' '}
-                  <code>config/middlewares.ts</code> and restart Strapi.
-                </Typography>
-              </Box>
-            </>
-          ) : (
-            <Typography variant="omega" textColor="neutral600">
-              Upload size limit is set by your project configuration.
-            </Typography>
-          )}
-        </Box>
-
-        <Box>
-          <Field.Root
-            name="maxSvgSizeMb"
-            hint={`SVGs above this are rejected. ${limits.minSvgSizeMb}–${limits.maxSvgSizeMb} MB. Default 5.`}
-          >
-            <Field.Label>Maximum SVG size (MB)</Field.Label>
-            <Box style={{ maxWidth: 200 }}>
+          <Box style={{ maxWidth: 220 }}>
+            <Field.Root name="maxSvgSizeMb" hint={`Max SVG size (${limits.minSvgSizeMb}–${limits.maxSvgSizeMb} MB)`}>
+              <Field.Label>Max SVG size (MB)</Field.Label>
               <Field.Input
                 type="number"
                 min={limits.minSvgSizeMb}
@@ -388,177 +400,125 @@ const UploadOptimizationPanel = () => {
                 onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxSvgSize(e.target.value)}
                 disabled={loading || saving}
               />
-            </Box>
-            <Field.Hint />
-          </Field.Root>
-          <Box paddingTop={1}>
-            <Typography variant="pi" textColor="neutral500">
-              The one exception to the inherited limit. SVG rules are matched against the whole
-              decoded document, so it has to be read in full — and a multi-megabyte SVG is
-              machine-generated junk or an attack rather than artwork.
-            </Typography>
+              <Field.Hint />
+            </Field.Root>
           </Box>
-        </Box>
+        </Flex>
 
         <Divider />
 
         <Box>
-          <Typography variant="delta" tag="h2">File type policy</Typography>
-          <Box paddingTop={1}>
-            <Typography variant="omega" textColor="neutral600">
-              Default-deny: only the types ticked below are accepted, and each upload's bytes must
-              match the extension it claims. This is what stops an executable or a script from being
-              stored under an image name — Strapi itself does not restrict upload types.
-            </Typography>
-          </Box>
-        </Box>
-
-        <Checkbox
-          checked={typePolicy}
-          onCheckedChange={(v: boolean | 'indeterminate') => setTypePolicy(v === true)}
-          disabled={loading || saving}
-        >
-          Enforce the file type allow-list
-        </Checkbox>
-
-        {!typePolicy && (
-          <Box
-            padding={4}
-            background="danger100"
-            hasRadius
-            borderColor="danger200"
-            borderStyle="solid"
-            borderWidth="1px"
-          >
-            <Typography variant="omega" fontWeight="bold" textColor="danger600">
-              Uploads are unrestricted
-            </Typography>
-            <Box paddingTop={1}>
-              <Typography variant="omega" textColor="danger600">
-                With this off, any file type can be uploaded — including executables and server-side
-                scripts. Only turn it off temporarily, while auditing which types your editors need.
-              </Typography>
-            </Box>
-          </Box>
-        )}
-
-        <Box>
-          <Flex justifyContent="space-between" alignItems="baseline" wrap="wrap" gap={2}>
-            <Typography variant="omega" fontWeight="bold" textColor="neutral800">
-              Allowed types ({allowedExtensions.length} selected)
-            </Typography>
-            <Button
-              variant="tertiary"
-              onClick={() => setAllowedExtensions([...limits.defaultFileExtensions].sort())}
-              disabled={loading || saving || !typePolicy || limits.defaultFileExtensions.length === 0}
+          <Flex justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
+            <Checkbox
+              checked={typePolicy}
+              onCheckedChange={(v: boolean | 'indeterminate') => setTypePolicy(v === true)}
+              disabled={loading || saving}
             >
-              Reset to recommended
-            </Button>
+              <Typography variant="omega" fontWeight="bold">Enforce allowed file types ({allowedExtensions.length} selected)</Typography>
+            </Checkbox>
+
+            <Flex gap={2}>
+              <Button
+                variant="tertiary"
+                size="S"
+                onClick={() => setShowAdvancedExtensions((v) => !v)}
+                disabled={loading || saving || !typePolicy}
+              >
+                {showAdvancedExtensions ? 'Hide individual extensions' : 'Customize extensions'}
+              </Button>
+              <Button
+                variant="tertiary"
+                size="S"
+                onClick={() => setAllowedExtensions([...limits.defaultFileExtensions].sort())}
+                disabled={loading || saving || !typePolicy || limits.defaultFileExtensions.length === 0}
+              >
+                Reset
+              </Button>
+            </Flex>
           </Flex>
 
+          {!typePolicy && (
+            <Box paddingTop={3}>
+              <Alert title="Uploads are unrestricted" variant="danger" closeLabel="Dismiss">
+                Any file type can be uploaded while this is disabled.
+              </Alert>
+            </Box>
+          )}
+
           <Box paddingTop={3}>
-            <Flex direction="column" alignItems="stretch" gap={4}>
+            <Grid.Root gap={4}>
               {limits.supportedFileExtensionGroups.map((group) => {
-                const allOn = group.extensions.every((e) => allowedExtensions.includes(e));
+                const selectedCount = group.extensions.filter((e) => allowedExtensions.includes(e)).length;
+                const allOn = selectedCount === group.extensions.length && group.extensions.length > 0;
                 return (
-                  <Box
+                  <Grid.Item
                     key={group.group}
-                    padding={3}
-                    background="neutral100"
-                    hasRadius
-                    borderColor="neutral150"
-                    borderStyle="solid"
-                    borderWidth="1px"
+                    col={3}
+                    m={6}
+                    s={6}
+                    xs={12}
+                    direction="column"
+                    alignItems="stretch"
                   >
-                    <Checkbox
-                      checked={allOn}
-                      onCheckedChange={(v: boolean | 'indeterminate') =>
-                        toggleGroup(group.extensions, v === true)
-                      }
-                      disabled={loading || saving || !typePolicy}
+                    <Box
+                      padding={3}
+                      background="neutral100"
+                      hasRadius
+                      borderColor="neutral150"
+                      borderStyle="solid"
+                      borderWidth="1px"
+                      style={{ height: '100%' }}
                     >
-                      <Typography variant="omega" fontWeight="bold">{group.label}</Typography>
-                    </Checkbox>
-                    <Box paddingTop={2} paddingLeft={6}>
-                      <Flex wrap="wrap" gap={4}>
-                        {group.extensions.map((ext) => (
-                          <Box key={ext} style={{ minWidth: 96 }}>
-                            <Checkbox
-                              checked={allowedExtensions.includes(ext)}
-                              onCheckedChange={(v: boolean | 'indeterminate') =>
-                                toggleExtension(ext, v === true)
-                              }
-                              disabled={loading || saving || !typePolicy}
-                            >
-                              .{ext}
-                            </Checkbox>
-                          </Box>
-                        ))}
-                      </Flex>
+                      <Checkbox
+                        checked={allOn}
+                        onCheckedChange={(v: boolean | 'indeterminate') =>
+                          toggleGroup(group.extensions, v === true)
+                        }
+                        disabled={loading || saving || !typePolicy}
+                      >
+                        <Typography variant="omega" fontWeight="bold">
+                          {group.label} ({selectedCount}/{group.extensions.length})
+                        </Typography>
+                      </Checkbox>
+                      {showAdvancedExtensions && (
+                        <Box paddingTop={2} paddingLeft={5}>
+                          <Flex wrap="wrap" gap={3}>
+                            {group.extensions.map((ext) => (
+                              <Box key={ext} style={{ minWidth: 72 }}>
+                                <Checkbox
+                                  checked={allowedExtensions.includes(ext)}
+                                  onCheckedChange={(v: boolean | 'indeterminate') =>
+                                    toggleExtension(ext, v === true)
+                                  }
+                                  disabled={loading || saving || !typePolicy}
+                                >
+                                  .{ext}
+                                </Checkbox>
+                              </Box>
+                            ))}
+                          </Flex>
+                        </Box>
+                      )}
                     </Box>
-                  </Box>
+                  </Grid.Item>
                 );
               })}
-            </Flex>
+            </Grid.Root>
           </Box>
 
-          <Box paddingTop={2}>
-            <Typography variant="pi" textColor="neutral500">
-              Legacy <code>.doc</code> / <code>.xls</code> / <code>.ppt</code> and macro-enabled
-              Office files are not offered: they are OLE containers that can carry VBA macros, and
-              that container is rejected on sight. Save as <code>.docx</code> / <code>.xlsx</code> /
-              <code> .pptx</code> instead.
-            </Typography>
-          </Box>
-        </Box>
-
-        <Box>
-          <Checkbox
-            checked={blockMultiExt}
-            onCheckedChange={(v: boolean | 'indeterminate') => setBlockMultiExt(v === true)}
-            disabled={loading || saving || !typePolicy}
-          >
-            Reject filenames carrying more than one extension
-          </Checkbox>
-          <Box paddingTop={1}>
-            <Typography variant="pi" textColor="neutral500">
-              Refuses <code>invoice.svg.png</code> and <code>shell.php.jpg</code>. Ordinary names
-              with dots in them, like <code>report.v1.2.pdf</code>, are unaffected — only a segment
-              that is itself a file extension triggers this.
-            </Typography>
+          <Box paddingTop={3}>
+            <Checkbox
+              checked={blockMultiExt}
+              onCheckedChange={(v: boolean | 'indeterminate') => setBlockMultiExt(v === true)}
+              disabled={loading || saving || !typePolicy}
+            >
+              Reject double extensions (e.g. file.php.jpg)
+            </Checkbox>
           </Box>
         </Box>
-
-        <Box>
-          <Checkbox
-            checked={randomizeNames}
-            onCheckedChange={(v: boolean | 'indeterminate') => setRandomizeNames(v === true)}
-            disabled={loading || saving}
-          >
-            Replace stored filenames with random names
-          </Checkbox>
-          <Box paddingTop={1}>
-            <Typography variant="pi" textColor="neutral500">
-              Removes the uploader's text from the URL and the media library entirely. Strapi already
-              appends 10 random characters to every stored name, so URLs aren't guessable without
-              this — turn it on only if you also want the original name gone.
-            </Typography>
-          </Box>
-        </Box>
-
-        {msg && (
-          <Alert
-            title={msgVariant === 'success' ? 'Success' : 'Error'}
-            variant={msgVariant}
-            closeLabel="Dismiss"
-            onClose={() => setMsg(null)}
-          >
-            {msg}
-          </Alert>
-        )}
 
         <Flex gap={2}>
-          <Button onClick={() => void save()} loading={saving} disabled={loading}>
+          <Button startIcon={<Check />} onClick={() => void save()} loading={saving} disabled={loading}>
             Save settings
           </Button>
           <Button variant="secondary" onClick={() => void load()} disabled={loading || saving}>
@@ -2130,130 +2090,18 @@ const ConversionPanel = () => {
     bulkTotal > 0 ? Math.min(100, Math.round((bulkConverted / bulkTotal) * 100)) : 0;
 
   return (
-    <Flex direction="column" alignItems="stretch" gap={4}>
-
-      {/* Stats card */}
-      <Box background="neutral0" padding={6} hasRadius shadow="filterShadow">
-        <Flex direction="column" alignItems="stretch" gap={4}>
+    <Box background="neutral0" padding={6} hasRadius shadow="filterShadow">
+      <Flex direction="column" alignItems="stretch" gap={5}>
+        {/* Header + primary actions */}
+        <Flex justifyContent="space-between" alignItems="center" wrap="wrap" gap={3}>
           <Box>
             <Typography variant="delta" tag="h2">Convert existing images</Typography>
             <Box paddingTop={1}>
-              <Typography variant="omega" textColor="neutral600">
-                Scan the media library for non-WebP images and convert them in place. Each file is re-uploaded as WebP,
-                the database record is updated, and the old file is removed from storage. Content that references files
-                by relation (the standard Strapi media field) will automatically serve the new URL — no content edits needed.
+              <Typography variant="pi" textColor="neutral600">
+                Convert non-WebP images in your library to WebP in place.
               </Typography>
             </Box>
           </Box>
-
-          <Divider />
-
-          {statsLoading ? (
-            <Typography variant="omega" textColor="neutral500">Loading stats…</Typography>
-          ) : stats ? (
-            <div style={gridRow}>
-              <Box padding={4} background="neutral100" hasRadius>
-                <Typography variant="sigma" textColor="neutral500">Total media files</Typography>
-                <Typography variant="alpha" tag="p">{stats.total.toLocaleString()}</Typography>
-              </Box>
-              <Box padding={4} background="neutral100" hasRadius>
-                <Typography variant="sigma" textColor="neutral500">Already WebP</Typography>
-                <Typography variant="alpha" tag="p" style={{ color: '#328048' }}>{stats.alreadyWebP.toLocaleString()}</Typography>
-              </Box>
-              <Box padding={4} background="neutral100" hasRadius>
-                <Typography variant="sigma" textColor="neutral500">Need conversion</Typography>
-                <Typography variant="alpha" tag="p" style={{ color: stats.needsConversion > 0 ? '#b34000' : '#328048' }}>
-                  {stats.needsConversion.toLocaleString()}
-                </Typography>
-              </Box>
-            </div>
-          ) : (
-            <Button variant="secondary" size="S" onClick={() => void loadStats()}>Load stats</Button>
-          )}
-        </Flex>
-      </Box>
-
-      {/* Bulk convert card */}
-      <Box background="neutral0" padding={6} hasRadius shadow="filterShadow">
-        <Flex direction="column" alignItems="stretch" gap={5}>
-          <Box>
-            <Typography variant="delta" tag="h2">Bulk convert</Typography>
-          </Box>
-
-          <Divider />
-
-          {/* Quality + lossless options */}
-          <Flex direction="column" alignItems="stretch" gap={3}>
-            <Checkbox
-              checked={useCustomQuality}
-              onCheckedChange={(v: boolean | 'indeterminate') => setUseCustomQuality(v === true)}
-              disabled={bulkRunning}
-            >
-              Override quality for this run
-            </Checkbox>
-            <Checkbox
-              checked={losslessForPng}
-              onCheckedChange={(v: boolean | 'indeterminate') => setLosslessForPng(v === true)}
-              disabled={bulkRunning}
-            >
-              Use lossless WebP for PNG files (pixel-perfect, larger file size)
-            </Checkbox>
-          </Flex>
-
-          {useCustomQuality && (
-            <Box style={{ maxWidth: 360 }}>
-              <Field.Root name="bulkQuality">
-                <Field.Label>Quality — {customQuality}</Field.Label>
-                <Box paddingTop={2}>
-                  <input
-                    type="range"
-                    min={1}
-                    max={100}
-                    step={1}
-                    value={customQuality}
-                    disabled={bulkRunning}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setCustomQuality(Number(e.target.value))}
-                    style={{ width: '100%', accentColor: '#4945ff', cursor: 'pointer' }}
-                  />
-                </Box>
-                <Box paddingTop={1}>
-                  <Typography variant="pi" textColor="neutral500">
-                    Leave override off to use the quality from Upload optimization settings ({settingsQuality}).
-                  </Typography>
-                </Box>
-              </Field.Root>
-            </Box>
-          )}
-
-          {/* Progress bar (shown during / after bulk run) */}
-          {(bulkRunning || bulkDone) && bulkTotal > 0 && (
-            <Box padding={4} background="neutral100" hasRadius borderColor="neutral150" borderStyle="solid" borderWidth="1px">
-              <Flex justifyContent="space-between" alignItems="baseline" wrap="wrap" gap={2}>
-                <Typography variant="omega" fontWeight="bold" textColor="neutral800">
-                  {bulkConverted.toLocaleString()} / {bulkTotal.toLocaleString()} converted ({bulkProgressPct}%)
-                </Typography>
-                {bulkSavedKB > 0 && (
-                  <Typography variant="pi" style={{ color: '#328048', fontWeight: 600 }}>
-                    {savingsSummary(bulkSavedKB, bulkOriginalKB)}
-                  </Typography>
-                )}
-              </Flex>
-              <Box paddingTop={2} width="100%">
-                <ProgressBar value={bulkProgressPct} max={100} />
-              </Box>
-            </Box>
-          )}
-
-          {msg && (
-            <Alert
-              title={msgTitle ?? (msgVariant === 'success' ? 'Done' : msgVariant === 'warning' ? 'Stopped' : 'Error')}
-              variant={msgVariant}
-              closeLabel="Dismiss"
-              onClose={() => { setMsg(null); setMsgTitle(null); }}
-            >
-              {msg}
-            </Alert>
-          )}
 
           <Flex gap={2} alignItems="center" wrap="wrap">
             {bulkRunning ? (
@@ -2273,28 +2121,121 @@ const ConversionPanel = () => {
             >
               Refresh
             </Button>
-            {bulkRunning && (
-              <Typography variant="pi" textColor="neutral600">
-                Converting in batches of {BATCH_SIZE} — click Stop to pause.
-              </Typography>
-            )}
           </Flex>
         </Flex>
-      </Box>
 
-      {/* File list card */}
-      <Box background="neutral0" padding={6} hasRadius shadow="filterShadow">
-        <Flex direction="column" alignItems="stretch" gap={4}>
-          <Flex justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
-            <Box>
-              <Typography variant="delta" tag="h2">Files to convert</Typography>
-              {!filesLoading && (
-                <Box paddingTop={1}>
-                  <Typography variant="pi" textColor="neutral500">
-                    {filesTotal > 0
-                      ? `${filesTotal.toLocaleString()} non-WebP image${filesTotal === 1 ? '' : 's'}${searchQuery || mimeFilter ? ' (filtered)' : ''} · page ${filesPage} of ${filesPageCount}`
-                      : (searchQuery || mimeFilter ? 'No files match the current filters.' : 'No non-WebP images found.')}
-                  </Typography>
+        {/* Compact stats row */}
+        {statsLoading ? (
+          <Typography variant="pi" textColor="neutral500">Loading stats…</Typography>
+        ) : stats ? (
+          <Grid.Root gap={4}>
+            <Grid.Item col={4} s={12} xs={12} direction="column" alignItems="stretch">
+              <Box padding={3} background="neutral100" hasRadius>
+                <Typography variant="sigma" textColor="neutral500">Total media</Typography>
+                <Typography variant="beta" tag="p">{stats.total.toLocaleString()}</Typography>
+              </Box>
+            </Grid.Item>
+            <Grid.Item col={4} s={12} xs={12} direction="column" alignItems="stretch">
+              <Box padding={3} background="neutral100" hasRadius>
+                <Typography variant="sigma" textColor="neutral500">Already WebP</Typography>
+                <Typography variant="beta" tag="p" textColor="success600">
+                  {stats.alreadyWebP.toLocaleString()}
+                </Typography>
+              </Box>
+            </Grid.Item>
+            <Grid.Item col={4} s={12} xs={12} direction="column" alignItems="stretch">
+              <Box padding={3} background="neutral100" hasRadius>
+                <Typography variant="sigma" textColor="neutral500">Need conversion</Typography>
+                <Typography
+                  variant="beta"
+                  tag="p"
+                  textColor={stats.needsConversion > 0 ? 'warning600' : 'success600'}
+                >
+                  {stats.needsConversion.toLocaleString()}
+                </Typography>
+              </Box>
+            </Grid.Item>
+          </Grid.Root>
+        ) : null}
+
+        {/* Inline options */}
+        <Flex gap={5} alignItems="center" wrap="wrap">
+          <Checkbox
+            checked={useCustomQuality}
+            onCheckedChange={(v: boolean | 'indeterminate') => setUseCustomQuality(v === true)}
+            disabled={bulkRunning}
+          >
+            Override quality ({effectiveQuality})
+          </Checkbox>
+          <Checkbox
+            checked={losslessForPng}
+            onCheckedChange={(v: boolean | 'indeterminate') => setLosslessForPng(v === true)}
+            disabled={bulkRunning}
+          >
+            Lossless WebP for PNGs
+          </Checkbox>
+        </Flex>
+
+        {useCustomQuality && (
+          <Box style={{ maxWidth: 220 }}>
+            <Field.Root name="bulkQuality">
+              <Field.Label>Quality (1–100)</Field.Label>
+              <NumberInput
+                min={1}
+                max={100}
+                step={1}
+                value={customQuality}
+                disabled={bulkRunning}
+                onValueChange={(v: number | undefined) => {
+                  if (v !== undefined) setCustomQuality(v);
+                }}
+              />
+            </Field.Root>
+          </Box>
+        )}
+
+        {/* Progress & Alerts */}
+        {(bulkRunning || bulkDone) && bulkTotal > 0 && (
+          <Box padding={4} background="neutral100" hasRadius borderColor="neutral150" borderStyle="solid" borderWidth="1px">
+            <Flex justifyContent="space-between" alignItems="baseline" wrap="wrap" gap={2}>
+              <Typography variant="omega" fontWeight="bold" textColor="neutral800">
+                {bulkConverted.toLocaleString()} / {bulkTotal.toLocaleString()} converted ({bulkProgressPct}%)
+              </Typography>
+              {bulkSavedKB > 0 && (
+                <Typography variant="pi" fontWeight="semiBold" textColor="success600">
+                  {savingsSummary(bulkSavedKB, bulkOriginalKB)}
+                </Typography>
+              )}
+            </Flex>
+            <Box paddingTop={2} width="100%">
+              <ProgressBar value={bulkProgressPct} max={100} />
+            </Box>
+          </Box>
+        )}
+
+        {msg && (
+          <Alert
+            title={msgTitle ?? (msgVariant === 'success' ? 'Done' : msgVariant === 'warning' ? 'Stopped' : 'Error')}
+            variant={msgVariant}
+            closeLabel="Dismiss"
+            onClose={() => { setMsg(null); setMsgTitle(null); }}
+          >
+            {msg}
+          </Alert>
+        )}
+
+        <Divider />
+
+        <Flex justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
+          <Box>
+            <Typography variant="omega" fontWeight="bold">Files to convert</Typography>
+            {!filesLoading && (
+              <Box paddingTop={1}>
+                <Typography variant="pi" textColor="neutral500">
+                  {filesTotal > 0
+                    ? `${filesTotal.toLocaleString()} non-WebP image${filesTotal === 1 ? '' : 's'}${searchQuery || mimeFilter ? ' (filtered)' : ''} · page ${filesPage} of ${filesPageCount}`
+                    : (searchQuery || mimeFilter ? 'No files match the current filters.' : 'No non-WebP images found.')}
+                </Typography>
                 </Box>
               )}
             </Box>
@@ -2331,25 +2272,22 @@ const ConversionPanel = () => {
                 />
               </Field.Root>
             </Box>
-            <Box>
+            <Box style={{ minWidth: 150 }}>
               <Field.Root name="mimeFilter">
                 <Field.Label>File type</Field.Label>
-                <Box paddingTop={1}>
-                  <select
-                    value={mimeFilter}
-                    onChange={(e: ChangeEvent<HTMLSelectElement>) => handleMimeChange(e.target.value)}
-                    disabled={bulkRunning}
-                    style={{ height: 40, paddingLeft: 12, paddingRight: 12, border: '1px solid #dcdce4', borderRadius: 4, fontSize: 14, background: '#fff', cursor: 'pointer' }}
-                  >
-                    <option value="">All types</option>
-                    <option value="image/jpeg">JPEG</option>
-                    <option value="image/png">PNG</option>
-                    <option value="image/gif">GIF</option>
-                    <option value="image/bmp">BMP</option>
-                    <option value="image/tiff">TIFF</option>
-                    <option value="image/heic">HEIC</option>
-                  </select>
-                </Box>
+                <SingleSelect
+                  value={mimeFilter || 'all'}
+                  onChange={(v: string | number) => handleMimeChange(v === 'all' ? '' : String(v))}
+                  disabled={bulkRunning}
+                >
+                  <SingleSelectOption value="all">All types</SingleSelectOption>
+                  <SingleSelectOption value="image/jpeg">JPEG</SingleSelectOption>
+                  <SingleSelectOption value="image/png">PNG</SingleSelectOption>
+                  <SingleSelectOption value="image/gif">GIF</SingleSelectOption>
+                  <SingleSelectOption value="image/bmp">BMP</SingleSelectOption>
+                  <SingleSelectOption value="image/tiff">TIFF</SingleSelectOption>
+                  <SingleSelectOption value="image/heic">HEIC</SingleSelectOption>
+                </SingleSelect>
               </Field.Root>
             </Box>
             {(searchQuery || mimeFilter) && (
@@ -2395,12 +2333,12 @@ const ConversionPanel = () => {
                     <Flex alignItems="center" gap={3}>
                       {/* Thumbnail */}
                       <Box
+                        background="neutral200"
+                        hasRadius
                         style={{
                           width: 48,
                           height: 48,
-                          borderRadius: 6,
                           overflow: 'hidden',
-                          background: '#e0e0e0',
                           flexShrink: 0,
                         }}
                       >
@@ -2416,11 +2354,7 @@ const ConversionPanel = () => {
 
                       {/* File info */}
                       <Box flex={1} style={{ minWidth: 0 }}>
-                        <Typography
-                          variant="omega"
-                          fontWeight="bold"
-                          style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}
-                        >
+                        <Typography variant="omega" fontWeight="bold" ellipsis tag="p">
                           {file.name}
                         </Typography>
                         <Typography variant="pi" textColor="neutral500">
@@ -2430,10 +2364,10 @@ const ConversionPanel = () => {
 
                       {/* Status */}
                       {isDone && (
-                        <Flex direction="column" alignItems="flex-end" gap={0} style={{ whiteSpace: 'nowrap' }}>
-                          <Typography variant="pi" style={{ color: '#328048', fontWeight: 600 }}>
-                            ✓ Converted
-                          </Typography>
+                        <Flex direction="column" alignItems="flex-end" gap={1}>
+                          <Badge backgroundColor="success100" textColor="success600">
+                            Converted
+                          </Badge>
                           {fileStatus?.originalKB != null && fileStatus?.newKB != null && (
                             <Typography variant="pi" textColor="neutral500">
                               {formatSize(fileStatus.originalKB)} → {formatSize(fileStatus.newKB)}
@@ -2445,13 +2379,13 @@ const ConversionPanel = () => {
                         </Flex>
                       )}
                       {isError && (
-                        <Typography
-                          variant="pi"
-                          style={{ color: '#c9553f', whiteSpace: 'nowrap' }}
+                        <Badge
+                          backgroundColor="danger100"
+                          textColor="danger600"
                           title={fileStatus?.error}
                         >
-                          ✗ Error
-                        </Typography>
+                          Error
+                        </Badge>
                       )}
 
                       {/* Action button */}
@@ -2473,9 +2407,8 @@ const ConversionPanel = () => {
             </Flex>
             </div>
           )}
-        </Flex>
-      </Box>
-    </Flex>
+      </Flex>
+    </Box>
   );
 };
 

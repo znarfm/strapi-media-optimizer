@@ -3,9 +3,14 @@ import { createPortal } from 'react-dom';
 import {
   Box,
   Button,
+  Field,
   Flex,
   Grid,
   IconButton,
+  Modal,
+  NumberInput,
+  SingleSelect,
+  SingleSelectOption,
   Typography,
 } from '@strapi/design-system';
 import { Cross, Sparkle } from '@strapi/icons';
@@ -13,7 +18,12 @@ import { useIntl } from 'react-intl';
 import { AssetOptimizationLabel } from './AssetOptimizationLabel';
 import { OptimizationChoicePicker } from './OptimizationChoicePicker';
 import { OptimizationCustomForm } from './OptimizationCustomForm';
-import { getTranslationKey } from '../pluginId';
+import {
+  getTranslationKey,
+  type OptimizationChoice,
+  type OptimizationMode,
+} from '../pluginId';
+import { getQualityFieldsForMode } from '../utils/optimizationFields';
 import {
   cancelStagedUpload,
   closeAssetEditor,
@@ -23,16 +33,22 @@ import {
   getAssetPreference,
   getDraftPreference,
   getEditingAssetId,
+  getGlobalSettings,
   getStagedUploadFiles,
   getUploadAssetCards,
   getUploadDialogElement,
+  getUploadStoreVersion,
   isPreferenceCustomized,
   openAssetEditor,
   saveAssetEditor,
+  setAllStagedChoice,
+  setAssetChoiceDirect,
   setDraftChoice,
   setDraftCustom,
   subscribeUploadAssets,
+  updateAssetCustomDirect,
   updateStagedFileDimensions,
+  type StagedUploadFile,
 } from '../utils/uploadAssetStore';
 
 const stopEventPropagation = (event: MouseEvent | PointerEvent) => {
@@ -46,8 +62,181 @@ const formatFileSize = (bytes: number) => {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 };
 
+const StagedCardControls = ({ entry }: { entry: StagedUploadFile }) => {
+  useSyncExternalStore(subscribeUploadAssets, getUploadStoreVersion);
+  const globalSettings = getGlobalSettings();
+  const pref = getAssetPreference(entry.assetId);
+  const custom = pref.custom ?? createCustomForAsset(entry.assetId);
+
+  const qualityFields = getQualityFieldsForMode(custom.mode, entry.file.name);
+  const qualityField = qualityFields[0] ?? 'webp';
+
+  const aspectRatio =
+    entry.width && entry.height && entry.height > 0 ? entry.width / entry.height : null;
+
+  const handleWidthChange = (nextWidth: number | undefined) => {
+    const w = Math.max(1, nextWidth || 1);
+    if (!aspectRatio) {
+      updateAssetCustomDirect(entry.assetId, { maxWidth: w });
+      return;
+    }
+    updateAssetCustomDirect(entry.assetId, {
+      maxWidth: w,
+      maxHeight: Math.max(1, Math.round(w / aspectRatio)),
+    });
+  };
+
+  const handleHeightChange = (nextHeight: number | undefined) => {
+    const h = Math.max(1, nextHeight || 1);
+    if (!aspectRatio) {
+      updateAssetCustomDirect(entry.assetId, { maxHeight: h });
+      return;
+    }
+    updateAssetCustomDirect(entry.assetId, {
+      maxHeight: h,
+      maxWidth: Math.max(1, Math.round(h * aspectRatio)),
+    });
+  };
+
+  const globalSummary =
+    globalSettings.defaultMode === 'webp'
+      ? `Convert to WebP · Q${globalSettings.webpQuality}`
+      : 'Compress original format';
+
+  return (
+    <Flex direction="column" alignItems="stretch" gap={2} paddingTop={1}>
+      <Flex background="neutral100" padding={1} hasRadius gap={1}>
+        {(['global', 'original', 'custom'] as OptimizationChoice[]).map((choice) => {
+          const active = pref.choice === choice;
+          const label =
+            choice === 'global' ? 'Global' : choice === 'original' ? 'Original' : 'Custom';
+          return (
+            <Button
+              key={choice}
+              size="S"
+              variant={active ? 'default' : 'ghost'}
+              onClick={() => setAssetChoiceDirect(entry.assetId, choice)}
+              fullWidth
+            >
+              {label}
+            </Button>
+          );
+        })}
+      </Flex>
+
+      {pref.choice === 'global' && (
+        <Typography variant="pi" textColor="neutral600">
+          {globalSummary}
+        </Typography>
+      )}
+
+      {pref.choice === 'original' && (
+        <Typography variant="pi" textColor="neutral500">
+          Uploaded unchanged
+        </Typography>
+      )}
+
+      {pref.choice === 'custom' && (
+        <Box padding={2} background="neutral100" hasRadius>
+          <Grid.Root gap={2}>
+            <Grid.Item col={7} xs={12} direction="column" alignItems="stretch">
+              <Field.Root name={`mode-${entry.assetId}`}>
+                <Field.Label>Format</Field.Label>
+                <SingleSelect
+                  size="S"
+                  value={custom.mode}
+                  onChange={(v: string | number) =>
+                    updateAssetCustomDirect(entry.assetId, {
+                      mode: v as OptimizationMode,
+                    })
+                  }
+                >
+                  <SingleSelectOption value="webp">WebP</SingleSelectOption>
+                  <SingleSelectOption value="compress">Compress</SingleSelectOption>
+                </SingleSelect>
+              </Field.Root>
+            </Grid.Item>
+
+            <Grid.Item col={5} xs={12} direction="column" alignItems="stretch">
+              <Field.Root name={`quality-${entry.assetId}`}>
+                <Field.Label>{qualityField === 'png' ? 'Level' : 'Quality'}</Field.Label>
+                {qualityField === 'webp' && (
+                  <NumberInput
+                    size="S"
+                    min={1}
+                    max={100}
+                    value={custom.webpQuality}
+                    onValueChange={(v: number | undefined) => {
+                      if (v !== undefined) {
+                        updateAssetCustomDirect(entry.assetId, { webpQuality: v });
+                      }
+                    }}
+                  />
+                )}
+                {qualityField === 'jpeg' && (
+                  <NumberInput
+                    size="S"
+                    min={1}
+                    max={100}
+                    value={custom.jpegQuality}
+                    onValueChange={(v: number | undefined) => {
+                      if (v !== undefined) {
+                        updateAssetCustomDirect(entry.assetId, { jpegQuality: v });
+                      }
+                    }}
+                  />
+                )}
+                {qualityField === 'png' && (
+                  <NumberInput
+                    size="S"
+                    min={0}
+                    max={9}
+                    value={custom.pngCompressionLevel}
+                    onValueChange={(v: number | undefined) => {
+                      if (v !== undefined) {
+                        updateAssetCustomDirect(entry.assetId, { pngCompressionLevel: v });
+                      }
+                    }}
+                  />
+                )}
+              </Field.Root>
+            </Grid.Item>
+
+            <Grid.Item col={6} xs={12} direction="column" alignItems="stretch">
+              <Field.Root name={`width-${entry.assetId}`}>
+                <Field.Label>Width (px)</Field.Label>
+                <NumberInput
+                  size="S"
+                  min={1}
+                  value={custom.maxWidth || undefined}
+                  placeholder="Auto"
+                  onValueChange={handleWidthChange}
+                />
+              </Field.Root>
+            </Grid.Item>
+
+            <Grid.Item col={6} xs={12} direction="column" alignItems="stretch">
+              <Field.Root name={`height-${entry.assetId}`}>
+                <Field.Label>Height (px)</Field.Label>
+                <NumberInput
+                  size="S"
+                  min={1}
+                  value={custom.maxHeight || undefined}
+                  placeholder="Auto"
+                  onValueChange={handleHeightChange}
+                />
+              </Field.Root>
+            </Grid.Item>
+          </Grid.Root>
+        </Box>
+      )}
+    </Flex>
+  );
+};
+
 export const UploadEnhancerBridge = () => {
   const { formatMessage } = useIntl();
+  useSyncExternalStore(subscribeUploadAssets, getUploadStoreVersion);
   const cards = useSyncExternalStore(subscribeUploadAssets, getUploadAssetCards);
   const stagedFiles = useSyncExternalStore(subscribeUploadAssets, getStagedUploadFiles);
   const editingAssetId = useSyncExternalStore(subscribeUploadAssets, getEditingAssetId);
@@ -55,10 +244,7 @@ export const UploadEnhancerBridge = () => {
   const dialogElement = useSyncExternalStore(subscribeUploadAssets, getUploadDialogElement);
 
   const editingCard = cards.find((card) => card.assetId === editingAssetId);
-  const editingStaged = stagedFiles.find((entry) => entry.assetId === editingAssetId);
-  const editingName = editingCard?.assetName ?? editingStaged?.file.name;
-  const editingWidth = editingCard?.width ?? editingStaged?.width;
-  const editingHeight = editingCard?.height ?? editingStaged?.height;
+  const stagedImageCount = stagedFiles.filter((f) => f.isImage).length;
 
   useEffect(() => {
     if (!dialogElement || !editingAssetId) {
@@ -73,197 +259,136 @@ export const UploadEnhancerBridge = () => {
     };
   }, [dialogElement, editingAssetId]);
 
-  const stagedModal =
-    stagedFiles.length > 0 && typeof document !== 'undefined' ? (
-      <Box
+  const stagedModal = (
+    <Modal.Root
+      open={stagedFiles.length > 0}
+      onOpenChange={(open: boolean) => {
+        if (!open) cancelStagedUpload();
+      }}
+    >
+      <Modal.Content
         data-optimizer-staged-modal="true"
-        position="fixed"
-        top={0}
-        left={0}
-        right={0}
-        bottom={0}
-        style={{ zIndex: 1000, pointerEvents: 'auto' }}
-        onPointerDown={stopEventPropagation}
-        onMouseDown={stopEventPropagation}
-        onClick={stopEventPropagation}
+        style={{ maxWidth: stagedFiles.length === 1 ? '48rem' : '84rem' }}
       >
-        <Box
-          position="absolute"
-          top={0}
-          left={0}
-          right={0}
-          bottom={0}
-          background="neutral800"
-          style={{ opacity: 0.45 }}
-          onClick={cancelStagedUpload}
-        />
-
-        <Flex
-          role="dialog"
-          aria-modal="true"
-          data-optimizer-staged-modal="true"
-          direction="column"
-          alignItems="stretch"
-          background="neutral0"
-          hasRadius
-          shadow="popupShadow"
-          style={{
-            position: 'fixed',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            width: 'min(820px, calc(100% - 32px))',
-            maxHeight: 'min(90vh, 720px)',
-            overflow: 'hidden',
-            zIndex: 1001,
-          }}
-        >
-          <Flex
-            tag="header"
-            padding={4}
-            paddingLeft={6}
-            paddingRight={6}
-            background="neutral100"
-            justifyContent="space-between"
-            alignItems="center"
-            borderColor="neutral150"
-            borderWidth="0 0 1px"
-            borderStyle="solid"
-          >
-            <Flex direction="column" alignItems="flex-start" gap={1}>
-              <Typography variant="beta" tag="h2" textColor="neutral800">
+        <Modal.Header>
+          <Flex justifyContent="space-between" alignItems="center" width="100%" gap={3}>
+            <Flex direction="column" alignItems="flex-start" gap={0}>
+              <Modal.Title>
                 {formatMessage({ id: getTranslationKey('upload.modal.title') })}
-              </Typography>
+              </Modal.Title>
               <Typography variant="pi" textColor="neutral600">
-                {stagedFiles.length} {stagedFiles.length === 1 ? 'asset' : 'assets'} ready to upload
+                {stagedFiles.length} {stagedFiles.length === 1 ? 'file' : 'files'} ready to upload
               </Typography>
             </Flex>
-            <IconButton
-              label={formatMessage({ id: getTranslationKey('upload.modal.cancel') })}
-              onClick={cancelStagedUpload}
-            >
-              <Cross />
-            </IconButton>
+
+            {stagedImageCount > 1 && (
+              <Flex alignItems="center" gap={1}>
+                <Typography variant="pi" textColor="neutral600">
+                  Apply all:
+                </Typography>
+                <Button size="S" variant="secondary" onClick={() => setAllStagedChoice('global')}>
+                  Global
+                </Button>
+                <Button size="S" variant="tertiary" onClick={() => setAllStagedChoice('original')}>
+                  Original
+                </Button>
+              </Flex>
+            )}
           </Flex>
+        </Modal.Header>
 
-          <Box padding={6} style={{ overflow: 'auto', flex: 1 }}>
-            <Grid.Root gap={4}>
-              {stagedFiles.map((entry) => {
-                const customized = isPreferenceCustomized(entry.assetId);
+        <Modal.Body>
+          <Grid.Root gap={4}>
+            {stagedFiles.map((entry) => (
+              <Grid.Item
+                key={entry.assetId}
+                col={stagedFiles.length === 1 ? 12 : 4}
+                s={stagedFiles.length === 1 ? 12 : 6}
+                xs={12}
+                direction="column"
+                alignItems="stretch"
+              >
+                <Flex
+                  direction="column"
+                  alignItems="stretch"
+                  background="neutral0"
+                  hasRadius
+                  borderColor="neutral200"
+                  borderWidth="1px"
+                  borderStyle="solid"
+                  style={{ overflow: 'hidden', height: '100%' }}
+                >
+                  <Box
+                    background="neutral150"
+                    style={{
+                      height: stagedFiles.length === 1 ? 180 : 120,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {entry.isImage && entry.previewUrl ? (
+                      <img
+                        src={entry.previewUrl}
+                        alt={entry.file.name}
+                        onLoad={(e) => {
+                          const img = e.currentTarget;
+                          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                            updateStagedFileDimensions(
+                              entry.assetId,
+                              img.naturalWidth,
+                              img.naturalHeight
+                            );
+                          }
+                        }}
+                        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                      />
+                    ) : (
+                      <Typography variant="pi" fontWeight="bold" textColor="neutral600">
+                        {entry.file.name.split('.').pop()?.toUpperCase() || 'FILE'}
+                      </Typography>
+                    )}
+                  </Box>
 
-                return (
-                  <Grid.Item key={entry.assetId} col={4} s={6} xs={12} direction="column" alignItems="stretch">
-                    <Flex
-                      direction="column"
-                      alignItems="stretch"
-                      background="neutral0"
-                      hasRadius
-                      borderColor="neutral200"
-                      borderWidth="1px"
-                      borderStyle="solid"
-                      style={{ overflow: 'hidden', height: '100%' }}
-                    >
-                      <Box
-                        position="relative"
-                        background="neutral150"
-                        style={{ height: 140, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
-                      >
-                        {entry.isImage && entry.previewUrl ? (
-                          <img
-                            src={entry.previewUrl}
-                            alt={entry.file.name}
-                            onLoad={(e) => {
-                              const img = e.currentTarget;
-                              if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-                                updateStagedFileDimensions(entry.assetId, img.naturalWidth, img.naturalHeight);
-                              }
-                            }}
-                            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                          />
-                        ) : (
-                          <Typography variant="pi" fontWeight="bold" textColor="neutral600">
-                            {entry.file.name.split('.').pop()?.toUpperCase() || 'FILE'}
-                          </Typography>
-                        )}
+                  <Flex direction="column" alignItems="stretch" gap={1} padding={3} flex={1}>
+                    <Typography variant="omega" fontWeight="semiBold" textColor="neutral800" ellipsis title={entry.file.name}>
+                      {entry.file.name}
+                    </Typography>
+                    <Typography variant="pi" textColor="neutral500">
+                      {formatFileSize(entry.file.size)}
+                      {entry.width && entry.height ? ` · ${entry.width}×${entry.height}` : ''}
+                    </Typography>
 
-                        {entry.isImage && (
-                          <Box position="absolute" top={2} right={2}>
-                            <IconButton
-                              label={formatMessage({ id: getTranslationKey('upload.button.label') })}
-                              onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                openAssetEditor(entry.assetId);
-                              }}
-                              variant={customized ? 'default' : 'secondary'}
-                            >
-                              <Sparkle />
-                            </IconButton>
-                          </Box>
-                        )}
-                      </Box>
+                    {entry.isImage && <StagedCardControls entry={entry} />}
+                  </Flex>
+                </Flex>
+              </Grid.Item>
+            ))}
+          </Grid.Root>
+        </Modal.Body>
 
-                      <Flex direction="column" alignItems="stretch" gap={1} padding={3} style={{ flex: 1 }}>
-                        <Typography
-                          variant="omega"
-                          fontWeight="semiBold"
-                          textColor="neutral800"
-                          style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                          title={entry.file.name}
-                        >
-                          {entry.file.name}
-                        </Typography>
-                        <Typography variant="pi" textColor="neutral500">
-                          {formatFileSize(entry.file.size)}
-                          {entry.width && entry.height ? ` · ${entry.width}×${entry.height}` : ''}
-                        </Typography>
-
-                        {entry.isImage && (
-                          <AssetOptimizationLabel preference={getAssetPreference(entry.assetId)} />
-                        )}
-                      </Flex>
-                    </Flex>
-                  </Grid.Item>
-                );
-              })}
-            </Grid.Root>
-          </Box>
-
-          <Flex
-            tag="footer"
-            gap={2}
-            justifyContent="flex-end"
-            padding={4}
-            paddingLeft={6}
-            paddingRight={6}
-            background="neutral100"
-            borderColor="neutral150"
-            borderWidth="1px 0 0"
-            borderStyle="solid"
-          >
-            <Button onClick={cancelStagedUpload} variant="tertiary">
-              {formatMessage({ id: getTranslationKey('upload.modal.cancel') })}
-            </Button>
-            <Button onClick={confirmStagedUpload}>
-              Upload {stagedFiles.length} {stagedFiles.length === 1 ? 'asset' : 'assets'}
-            </Button>
-          </Flex>
-        </Flex>
-      </Box>
-    ) : null;
-
-  const editorTarget = dialogElement ?? (typeof document !== 'undefined' ? document.body : null);
+        <Modal.Footer>
+          <Button onClick={cancelStagedUpload} variant="tertiary">
+            {formatMessage({ id: getTranslationKey('upload.modal.cancel') })}
+          </Button>
+          <Button onClick={confirmStagedUpload}>
+            Upload {stagedFiles.length} {stagedFiles.length === 1 ? 'file' : 'files'}
+          </Button>
+        </Modal.Footer>
+      </Modal.Content>
+    </Modal.Root>
+  );
 
   const editorPanel =
-    editingAssetId && editorTarget ? (
+    editingAssetId && dialogElement ? (
       <Box
-        data-optimizer-staged-modal="true"
         position="fixed"
         top={0}
         left={0}
         right={0}
         bottom={0}
-        style={{ zIndex: 1010, pointerEvents: 'auto' }}
+        style={{ zIndex: 10, pointerEvents: 'auto' }}
         onPointerDown={stopEventPropagation}
         onMouseDown={stopEventPropagation}
         onClick={stopEventPropagation}
@@ -275,7 +400,7 @@ export const UploadEnhancerBridge = () => {
           right={0}
           bottom={0}
           background="neutral800"
-          style={{ opacity: 0.25 }}
+          style={{ opacity: 0.2 }}
           onClick={closeAssetEditor}
         />
 
@@ -293,7 +418,7 @@ export const UploadEnhancerBridge = () => {
             width: 'min(520px, calc(100% - 32px))',
             maxHeight: 'min(90vh, 640px)',
             overflow: 'hidden',
-            zIndex: 1011,
+            zIndex: 11,
           }}
         >
           <Flex
@@ -321,9 +446,9 @@ export const UploadEnhancerBridge = () => {
 
           <Box padding={7} style={{ overflow: 'auto' }}>
             <Flex direction="column" alignItems="stretch" gap={5}>
-              {editingName && (
+              {editingCard?.assetName && (
                 <Typography variant="pi" textColor="neutral600">
-                  {editingName}
+                  {editingCard.assetName}
                 </Typography>
               )}
               <OptimizationChoicePicker
@@ -338,9 +463,9 @@ export const UploadEnhancerBridge = () => {
                       (editingAssetId ? createCustomForAsset(editingAssetId) : createCustomFromGlobal())
                     }
                     onChange={setDraftCustom}
-                    assetName={editingName}
-                    sourceWidth={editingWidth}
-                    sourceHeight={editingHeight}
+                    assetName={editingCard?.assetName}
+                    sourceWidth={editingCard?.width}
+                    sourceHeight={editingCard?.height}
                   />
                 </Box>
               )}
@@ -398,8 +523,8 @@ export const UploadEnhancerBridge = () => {
         </React.Fragment>
       ))}
 
-      {stagedModal && typeof document !== 'undefined' ? createPortal(stagedModal, document.body) : null}
-      {editorPanel && editorTarget ? createPortal(editorPanel, editorTarget) : null}
+      {stagedModal}
+      {editorPanel && dialogElement ? createPortal(editorPanel, dialogElement) : null}
     </>
   );
 };

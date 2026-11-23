@@ -56,13 +56,17 @@ const STABLE_EMPTY_DRAFT: AssetOptimizationPreference = Object.freeze({
 
 let fetchPatched = false;
 let xhrPatched = false;
+let storeVersion = 0;
 
 export const buildFileKey = (name: string, size: number, lastModified: number) =>
   `${name}::${size}::${lastModified}`;
 
 const notify = () => {
+  storeVersion += 1;
   listeners.forEach((listener) => listener());
 };
+
+export const getUploadStoreVersion = () => storeVersion;
 
 export const subscribeUploadAssets = (listener: () => void) => {
   listeners.add(listener);
@@ -119,6 +123,37 @@ export const getAssetPreference = (assetId: string): AssetOptimizationPreference
 
 export const setAssetPreference = (assetId: string, preference: AssetOptimizationPreference) => {
   assetPreferencesById.set(assetId, preference);
+  notify();
+};
+
+export const setAssetChoiceDirect = (assetId: string, choice: OptimizationChoice) => {
+  const existing = getAssetPreference(assetId);
+  const next: AssetOptimizationPreference = {
+    choice,
+    custom: choice === 'custom' ? existing.custom ?? createCustomForAsset(assetId) : undefined,
+  };
+  assetPreferencesById.set(assetId, next);
+  notify();
+};
+
+export const updateAssetCustomDirect = (
+  assetId: string,
+  patch: Partial<OptimizationSettings>
+) => {
+  const existing = getAssetPreference(assetId);
+  const base = existing.custom ?? createCustomForAsset(assetId);
+  assetPreferencesById.set(assetId, {
+    choice: 'custom',
+    custom: { ...base, ...patch },
+  });
+  notify();
+};
+
+export const setAllStagedChoice = (choice: 'global' | 'original') => {
+  stagedFiles.forEach((entry) => {
+    if (!entry.isImage) return;
+    assetPreferencesById.set(entry.assetId, { choice, custom: undefined });
+  });
   notify();
 };
 
