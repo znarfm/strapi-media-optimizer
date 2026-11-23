@@ -3,7 +3,12 @@ import { readFile, writeFile } from 'fs/promises';
 import path from 'path';
 import { getSharp } from '../host-sharp';
 import type { Core } from '@strapi/strapi';
-import { PLUGIN_NAME } from '../constants';
+import {
+  PLUGIN_NAME,
+  type OptimizationMode,
+  type OptimizationSettings,
+} from '../constants';
+import type { PluginSettings } from '../services/settings';
 import { applyFileTypePolicy } from './file-type-policy';
 import { checkUploadFilename, randomisedFilename } from './filename-safety';
 import { scanPdfActiveContent } from './pdf-active-content';
@@ -14,6 +19,11 @@ import {
   readHeadBytes,
   type UploadFile,
 } from './upload-file';
+import {
+  extractFilePreference,
+  resolveFileOptimization,
+  stripOptimizerFieldsFromFileInfo,
+} from './upload-preferences';
 import { UploadRejectedError } from './upload-rejection';
 
 export type { UploadFile };
@@ -28,6 +38,7 @@ const IMAGE_MIME_TYPES = [
   'image/bmp',
   'image/tiff',
   'image/webp',
+  'image/avif',
   'image/heic',
   'image/heif',
   'image/heif-sequence',
@@ -178,31 +189,101 @@ export function isStrapiMultipartUpload(ctx: { request?: { method?: string; file
 }
 
 export async function convertRasterUploadToWebP(strapi: Core.Strapi, file: UploadFile, webpQuality: number) {
+  await optimizeRasterUpload(strapi, file, 'webp', {
+    mode: 'webp',
+    webpQuality,
+    jpegQuality: 80,
+    pngCompressionLevel: 9,
+    maxWidth: 0,
+    maxHeight: 0,
+  });
+}
+
+export async function optimizeRasterUpload(
+  strapi: Core.Strapi,
+  file: UploadFile,
+  mode: OptimizationMode,
+  optSettings: OptimizationSettings
+) {
   const input = await readFile(file.filepath);
   try {
-    const webpBuffer = await getSharp()(input, { failOn: 'error' }).rotate().webp({ quality: webpQuality }).toBuffer();
-    await writeFile(file.filepath, webpBuffer);
-    file.mimetype = 'image/webp';
-    file.size = webpBuffer.length;
-    file.originalFilename = filenameWithWebpExtension(file.originalFilename);
-    if (file.buffer !== undefined) file.buffer = webpBuffer;
+    const sharpFn = getSharp(strapi);
+    const metadata = await sharpFn(input, { failOn: 'error' }).metadata();
+    const format = metadata.format as string | undefined;
+
+    if (!format || format === 'svg' || (format === 'gif' && mode === 'compress')) {
+      return;
+    }
+
+    const sourceWidth = metadata.width ?? 0;
+    const sourceHeight = metadata.height ?? 0;
+    const targetWidth = optSettings.maxWidth;
+    const targetHeight = optSettings.maxHeight;
+    const shouldResize =
+      targetWidth > 0 &&
+      targetHeight > 0 &&
+      sourceWidth > 0 &&
+      sourceHeight > 0 &&
+      (targetWidth !== sourceWidth || targetHeight !== sourceHeight);
+
+    if (format === 'webp' && mode === 'webp' && !shouldResize) {
+      return;
+    }
+
+    let pipeline = sharpFn(input, { failOn: 'error' }).rotate();
+
+    if (shouldResize) {
+      pipeline = pipeline.resize(targetWidth, targetHeight, { fit: 'fill' });
+    }
+
+    if (mode === 'webp') {
+      pipeline = pipeline.webp({ quality: optSettings.webpQuality });
+    } else {
+      switch (format) {
+        case 'jpeg':
+        case 'jpg':
+          pipeline = pipeline.jpeg({ quality: optSettings.jpegQuality, mozjpeg: true });
+          break;
+        case 'png':
+          pipeline = pipeline.png({ compressionLevel: optSettings.pngCompressionLevel });
+          break;
+        case 'webp':
+          pipeline = pipeline.webp({ quality: optSettings.webpQuality });
+          break;
+        case 'tiff':
+          pipeline = pipeline.tiff({ quality: optSettings.jpegQuality });
+          break;
+        case 'avif':
+          pipeline = pipeline.avif({ quality: optSettings.jpegQuality });
+          break;
+        default:
+          if (!shouldResize) return;
+      }
+    }
+
+    const outBuffer = await pipeline.toBuffer();
+
+    if (mode === 'compress' && !shouldResize && outBuffer.length >= input.length) {
+      return;
+    }
+
+    await writeFile(file.filepath, outBuffer);
+    file.size = outBuffer.length;
+    if (file.buffer !== undefined) file.buffer = outBuffer;
+
+    if (mode === 'webp') {
+      file.mimetype = 'image/webp';
+      file.originalFilename = filenameWithWebpExtension(file.originalFilename);
+    }
   } catch (err) {
-    strapi.log.error(`${LOG_PREFIX} Sharp WebP conversion failed:`, err);
-    throw new UploadRejectedError('Could not process this image as WebP.');
+    strapi.log.error(`${LOG_PREFIX} Sharp optimization failed:`, err);
+    throw new UploadRejectedError(
+      mode === 'webp' ? 'Could not process this image as WebP.' : 'Could not optimize this image.'
+    );
   }
 }
 
-type UploadSettings = {
-  webpConversionEnabled: boolean;
-  webpQuality: number;
-  pdfValidationEnabled: boolean;
-  maxSvgSizeMb: number;
-  blockPdfActiveContent: boolean;
-  fileTypePolicyEnabled: boolean;
-  allowedFileExtensions: string[];
-  blockMultipleExtensions: boolean;
-  randomizeStoredFilenames: boolean;
-};
+type UploadSettings = PluginSettings;
 
 /**
  * Default-deny gate: the filename must be safe and the bytes must be a type we permit.
@@ -260,8 +341,6 @@ async function transformSingleUpload(
   settings: UploadSettings
 ) {
   const {
-    webpConversionEnabled,
-    webpQuality,
     pdfValidationEnabled,
     maxSvgSizeMb,
     blockPdfActiveContent,
@@ -310,14 +389,19 @@ async function transformSingleUpload(
     return;
   }
 
-  if (!webpConversionEnabled) return;
-
   if (await isImageFile(file)) {
     if (isWebPFile(file)) {
       await assertBufferIsWebP(file);
-    } else {
-      await convertRasterUploadToWebP(strapi, file, webpQuality);
     }
+
+    const pref = extractFilePreference(ctx, fileIndex, file.originalFilename);
+    const resolved = resolveFileOptimization(pref, settings);
+
+    if (resolved.skip || !resolved.mode || !resolved.settings) {
+      return;
+    }
+
+    await optimizeRasterUpload(strapi, file, resolved.mode, resolved.settings);
     syncFileInfoNameWithMultipartFile(strapi, ctx, fileIndex, file);
   }
 }
@@ -365,4 +449,6 @@ export async function processUploadFiles(ctx: any, strapi: Core.Strapi) {
       throw error;
     }
   }
+
+  stripOptimizerFieldsFromFileInfo(ctx);
 }

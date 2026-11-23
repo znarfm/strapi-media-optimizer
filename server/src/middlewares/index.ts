@@ -1,5 +1,7 @@
 import convertUploadWebp from './convert-upload-webp';
 
-export default {
+const middlewares: Record<string, any> = {
   'convert-upload-webp': convertUploadWebp,
 };
+
+export default middlewares;

@@ -1,5 +1,5 @@
 import { getFetchClient } from '@strapi/strapi/admin';
-import { PLUGIN_ID } from '../pluginId';
+import { PLUGIN_ID, type OptimizationChoice, type OptimizationMode } from '../pluginId';
 
 /**
  * Strapi mounts plugin **admin** routes at `/{pluginName}/…` (not under `/admin/plugins/…`).
@@ -40,7 +40,11 @@ function unwrapError(e: unknown): string {
 }
 
 export type PluginSettings = {
+  defaultChoice: OptimizationChoice;
+  defaultMode: OptimizationMode;
   webpQuality: number;
+  jpegQuality: number;
+  pngCompressionLevel: number;
   webpConversionEnabled: boolean;
   pdfValidationEnabled: boolean;
   maxSvgSizeMb: number;
@@ -73,6 +77,10 @@ export type SettingsLimits = {
   maxSvgSizeMb: number;
   minWebpQuality: number;
   maxWebpQuality: number;
+  minJpegQuality: number;
+  maxJpegQuality: number;
+  minPngCompressionLevel: number;
+  maxPngCompressionLevel: number;
   /** Every extension the server can content-verify. The allow-list cannot exceed this. */
   supportedFileExtensions: string[];
   supportedFileExtensionGroups: SupportedExtensionGroup[];
@@ -84,6 +92,10 @@ const FALLBACK_LIMITS: SettingsLimits = {
   maxSvgSizeMb: 50,
   minWebpQuality: 1,
   maxWebpQuality: 100,
+  minJpegQuality: 1,
+  maxJpegQuality: 100,
+  minPngCompressionLevel: 0,
+  maxPngCompressionLevel: 9,
   supportedFileExtensions: [],
   supportedFileExtensionGroups: [],
   defaultFileExtensions: [],

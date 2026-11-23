@@ -12,6 +12,12 @@ export default () => ({
   routes: [
     {
       method: 'GET' as const,
+      path: '/default-mode',
+      handler: 'settings.getDefaultMode',
+      config: { policies: [...adminAuth] },
+    },
+    {
+      method: 'GET' as const,
       path: '/settings',
       handler: 'settings.get',
       config: { policies: requireActions(PLUGIN_ACTIONS.settingsRead) },

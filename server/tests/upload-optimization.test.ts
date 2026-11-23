@@ -1,0 +1,262 @@
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import {
+  extractFilePreference,
+  resolveFileOptimization,
+  stripOptimizerFieldsFromFileInfo,
+} from '../src/middlewares/upload-preferences';
+import { optimizeRasterUpload } from '../src/middlewares/upload-transform-helpers';
+import type { PluginSettings } from '../src/services/settings';
+import { DEFAULT_ALLOWED_EXTENSIONS } from '../src/middlewares/file-type-policy';
+import * as fx from './fixtures';
+
+const files = fx.createFileFactory();
+afterAll(() => files.cleanup());
+
+const baseSettings: PluginSettings = {
+  defaultChoice: 'global',
+  defaultMode: 'webp',
+  webpQuality: 82,
+  jpegQuality: 80,
+  pngCompressionLevel: 9,
+  webpConversionEnabled: true,
+  pdfValidationEnabled: true,
+  maxSvgSizeMb: 5,
+  blockPdfActiveContent: true,
+  fileTypePolicyEnabled: true,
+  allowedFileExtensions: [...DEFAULT_ALLOWED_EXTENSIONS],
+  blockMultipleExtensions: true,
+  randomizeStoredFilenames: false,
+};
+
+describe('extractFilePreference', () => {
+  it('matches by assetId in imageOptimizerPreferences', () => {
+    const ctx = {
+      request: {
+        body: {
+          imageOptimizerPreferences: JSON.stringify([
+            {
+              assetId: 'id-1',
+              fileName: 'photo.jpg',
+              preference: { choice: 'original' },
+            },
+            {
+              assetId: 'id-2',
+              fileName: 'banner.png',
+              preference: {
+                choice: 'custom',
+                custom: { mode: 'compress', pngCompressionLevel: 6 },
+              },
+            },
+          ]),
+          fileInfo: [
+            JSON.stringify({ name: 'banner.png', optimizerAssetId: 'id-2' }),
+          ],
+        },
+      },
+    };
+
+    const pref = extractFilePreference(ctx, 0, 'banner.png');
+    expect(pref.choice).toBe('custom');
+    expect(pref.custom).toEqual({ mode: 'compress', pngCompressionLevel: 6 });
+  });
+
+  it('matches by fileIndex and fileName when assetId is absent', () => {
+    const ctx = {
+      request: {
+        body: {
+          imageOptimizerPreferences: JSON.stringify([
+            { fileName: 'first.jpg', preference: { choice: 'original' } },
+            { fileName: 'second.png', preference: { choice: 'global' } },
+          ]),
+        },
+      },
+    };
+
+    expect(extractFilePreference(ctx, 1, 'second.png').choice).toBe('global');
+    expect(extractFilePreference(ctx, 99, 'FIRST.JPG').choice).toBe('original');
+  });
+
+  it('falls back to inline fileInfo optimization fields', () => {
+    const ctx = {
+      request: {
+        body: {
+          fileInfo: JSON.stringify({
+            name: 'hero.jpg',
+            optimizationChoice: 'custom',
+            optimizationCustom: { mode: 'compress', jpegQuality: 65, maxWidth: 800, maxHeight: 600 },
+          }),
+        },
+      },
+    };
+
+    const pref = extractFilePreference(ctx, 0, 'hero.jpg');
+    expect(pref.choice).toBe('custom');
+    expect(pref.custom).toEqual({
+      mode: 'compress',
+      jpegQuality: 65,
+      maxWidth: 800,
+      maxHeight: 600,
+    });
+  });
+});
+
+describe('stripOptimizerFieldsFromFileInfo', () => {
+  it('removes plugin-only keys from fileInfo and deletes imageOptimizerPreferences', () => {
+    const ctx = {
+      request: {
+        body: {
+          imageOptimizerPreferences: '[]',
+          fileInfo: [
+            JSON.stringify({
+              name: 'photo.jpg',
+              alternativeText: 'alt',
+              optimizationChoice: 'custom',
+              optimizationCustom: { mode: 'webp' },
+              optimizerAssetId: 'abc',
+            }),
+          ],
+        },
+      },
+    };
+
+    stripOptimizerFieldsFromFileInfo(ctx);
+    expect((ctx.request.body as Record<string, unknown>).imageOptimizerPreferences).toBeUndefined();
+    const cleaned = JSON.parse(ctx.request.body.fileInfo[0]);
+    expect(cleaned).toEqual({ name: 'photo.jpg', alternativeText: 'alt' });
+  });
+});
+
+describe('resolveFileOptimization', () => {
+  it('skips when choice is original', () => {
+    expect(resolveFileOptimization({ choice: 'original' }, baseSettings)).toEqual({ skip: true });
+  });
+
+  it('uses global settings when choice is global', () => {
+    const resolved = resolveFileOptimization({ choice: 'global' }, {
+      ...baseSettings,
+      defaultMode: 'compress',
+      jpegQuality: 75,
+    });
+    expect(resolved).toEqual({
+      skip: false,
+      mode: 'compress',
+      settings: {
+        mode: 'compress',
+        webpQuality: 82,
+        jpegQuality: 75,
+        pngCompressionLevel: 9,
+        maxWidth: 0,
+        maxHeight: 0,
+      },
+    });
+  });
+
+  it('merges custom settings with global defaults and clamps values', () => {
+    const resolved = resolveFileOptimization(
+      {
+        choice: 'custom',
+        custom: {
+          mode: 'compress',
+          jpegQuality: 150,
+          pngCompressionLevel: -2,
+          maxWidth: 1200,
+          maxHeight: 800,
+        },
+      },
+      baseSettings
+    );
+    expect(resolved).toEqual({
+      skip: false,
+      mode: 'compress',
+      settings: {
+        mode: 'compress',
+        webpQuality: 82,
+        jpegQuality: 100,
+        pngCompressionLevel: 0,
+        maxWidth: 1200,
+        maxHeight: 800,
+      },
+    });
+  });
+
+  it('respects webpConversionEnabled: false when no explicit choice is provided', () => {
+    const resolved = resolveFileOptimization({}, { ...baseSettings, webpConversionEnabled: false });
+    expect(resolved).toEqual({ skip: true });
+  });
+});
+
+describe('optimizeRasterUpload', () => {
+  const fakeStrapi = {
+    log: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+    dirs: { app: { root: process.cwd() } },
+  } as never;
+
+  it('converts PNG to WebP and updates filename & mimetype', async () => {
+    // Check if sharp is resolvable in this workspace; skip only if not installed locally
+    let sharpAvailable = true;
+    try {
+      require.resolve('sharp');
+    } catch {
+      sharpAvailable = false;
+    }
+    if (!sharpAvailable) return;
+
+    const sharp = require('sharp');
+    const pngBuf = await sharp({
+      create: { width: 100, height: 80, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+
+    const file = files.make('sample.png', 'image/png', pngBuf);
+    await optimizeRasterUpload(fakeStrapi, file, 'webp', {
+      mode: 'webp',
+      webpQuality: 80,
+      jpegQuality: 80,
+      pngCompressionLevel: 9,
+      maxWidth: 50,
+      maxHeight: 40,
+    });
+
+    expect(file.mimetype).toBe('image/webp');
+    expect(file.originalFilename).toBe('sample.webp');
+    const meta = await sharp(file.filepath).metadata();
+    expect(meta.format).toBe('webp');
+    expect(meta.width).toBe(50);
+    expect(meta.height).toBe(40);
+  });
+
+  it('compresses JPEG in compress mode while keeping JPEG format', async () => {
+    let sharpAvailable = true;
+    try {
+      require.resolve('sharp');
+    } catch {
+      sharpAvailable = false;
+    }
+    if (!sharpAvailable) return;
+
+    const sharp = require('sharp');
+    const jpgBuf = await sharp({
+      create: { width: 120, height: 90, channels: 3, background: { r: 20, g: 100, b: 200 } },
+    })
+      .jpeg({ quality: 100 })
+      .toBuffer();
+
+    const file = files.make('photo.jpg', 'image/jpeg', jpgBuf);
+    await optimizeRasterUpload(fakeStrapi, file, 'compress', {
+      mode: 'compress',
+      webpQuality: 82,
+      jpegQuality: 60,
+      pngCompressionLevel: 9,
+      maxWidth: 60,
+      maxHeight: 45,
+    });
+
+    expect(file.mimetype).toBe('image/jpeg');
+    expect(file.originalFilename).toBe('photo.jpg');
+    const meta = await sharp(file.filepath).metadata();
+    expect(meta.format).toBe('jpeg');
+    expect(meta.width).toBe(60);
+    expect(meta.height).toBe(45);
+  });
+});

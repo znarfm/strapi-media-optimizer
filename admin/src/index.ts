@@ -1,6 +1,18 @@
 import { PLUGIN_ID } from "./pluginId";
 import { Initializer } from "./components/Initializer";
 import { PluginIcon } from "./components/PluginIcon";
+import { initUploadEnhancer } from "./utils/initUploadEnhancer";
+import { patchUploadFetch } from "./utils/uploadAssetStore";
+
+const prefixPluginTranslations = (
+  trad: Record<string, string>,
+  pluginId: string
+): Record<string, string> => {
+  return Object.entries(trad).reduce<Record<string, string>>((acc, [key, value]) => {
+    acc[`${pluginId}.${key}`] = value;
+    return acc;
+  }, {});
+};
 
 export default {
   register(app: any) {
@@ -26,6 +38,11 @@ export default {
     });
   },
 
+  bootstrap() {
+    patchUploadFetch();
+    initUploadEnhancer();
+  },
+
   async registerTrads({ locales }: { locales: string[] }) {
     return Promise.all(
       locales.map(async (locale) => {
@@ -34,7 +51,7 @@ export default {
             `./translations/${locale}.json`
           );
 
-          return { data, locale };
+          return { data: prefixPluginTranslations(data, PLUGIN_ID), locale };
         } catch {
           return { data: {}, locale };
         }

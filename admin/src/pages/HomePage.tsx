@@ -8,11 +8,14 @@ import {
   Field,
   Flex,
   ProgressBar,
+  SingleSelect,
+  SingleSelectOption,
   Tabs,
   Typography,
 } from '@strapi/design-system';
 import { Layouts } from '@strapi/strapi/admin';
-import { SupportFooter } from '../components/SupportFooter';
+import type { OptimizationChoice, OptimizationMode } from '../pluginId';
+import { setGlobalSettings } from '../utils/uploadAssetStore';
 import {
   getSettings,
   putSettings,
@@ -44,13 +47,20 @@ const UploadOptimizationPanel = () => {
     maxSvgSizeMb: 50,
     minWebpQuality: 1,
     maxWebpQuality: 100,
+    minJpegQuality: 1,
+    maxJpegQuality: 100,
+    minPngCompressionLevel: 0,
+    maxPngCompressionLevel: 9,
     supportedFileExtensions: [],
     supportedFileExtensionGroups: [],
     defaultFileExtensions: [],
   });
   const [uploadLimit, setUploadLimit] = useState<UploadLimitInfo | null>(null);
+  const [defaultChoice, setDefaultChoice] = useState<OptimizationChoice>('global');
+  const [defaultMode, setDefaultMode] = useState<OptimizationMode>('webp');
   const [quality, setQuality] = useState(82);
-  const [enabled, setEnabled] = useState(true);
+  const [jpegQuality, setJpegQuality] = useState(80);
+  const [pngCompressionLevel, setPngCompressionLevel] = useState(9);
   const [pdfValidation, setPdfValidation] = useState(true);
   const [blockActiveContent, setBlockActiveContent] = useState(true);
   /** Held as a string so the field can be cleared while typing; validated on save. */
@@ -71,8 +81,11 @@ const UploadOptimizationPanel = () => {
       const { settings: s, limits: l, uploadLimit: ul } = await getSettings();
       setLimits(l);
       setUploadLimit(ul);
+      setDefaultChoice(s.defaultChoice ?? (s.webpConversionEnabled ? 'global' : 'original'));
+      setDefaultMode(s.defaultMode ?? 'webp');
       setQuality(s.webpQuality);
-      setEnabled(s.webpConversionEnabled);
+      setJpegQuality(s.jpegQuality ?? 80);
+      setPngCompressionLevel(s.pngCompressionLevel ?? 9);
       setPdfValidation(s.pdfValidationEnabled);
       setMaxSvgSize(String(s.maxSvgSizeMb));
       setBlockActiveContent(s.blockPdfActiveContent);
@@ -130,8 +143,12 @@ const UploadOptimizationPanel = () => {
     setMsg(null);
     try {
       const saved = await putSettings({
+        defaultChoice,
+        defaultMode,
         webpQuality: quality,
-        webpConversionEnabled: enabled,
+        jpegQuality,
+        pngCompressionLevel,
+        webpConversionEnabled: defaultChoice !== 'original',
         pdfValidationEnabled: pdfValidation,
         maxSvgSizeMb: parsedSvgSize,
         blockPdfActiveContent: blockActiveContent,
@@ -139,6 +156,13 @@ const UploadOptimizationPanel = () => {
         allowedFileExtensions: allowedExtensions,
         blockMultipleExtensions: blockMultiExt,
         randomizeStoredFilenames: randomizeNames,
+      });
+      setGlobalSettings({
+        defaultChoice: saved.defaultChoice,
+        defaultMode: saved.defaultMode,
+        webpQuality: saved.webpQuality,
+        jpegQuality: saved.jpegQuality,
+        pngCompressionLevel: saved.pngCompressionLevel,
       });
       setMaxSvgSize(String(saved.maxSvgSizeMb));
       setAllowedExtensions(saved.allowedFileExtensions ?? []);
@@ -159,44 +183,123 @@ const UploadOptimizationPanel = () => {
           <Typography variant="delta" tag="h2">Upload optimization</Typography>
           <Box paddingTop={1}>
             <Typography variant="omega" textColor="neutral600">
-              Raster images are automatically converted to lossy WebP before Strapi stores them.
-              SVG uploads are validated only.
+              Configure the default upload optimization behavior and global quality profile. Each
+              image can also be overridden individually in the Media Library upload dialog.
             </Typography>
           </Box>
         </Box>
 
         <Divider />
 
-        <Checkbox
-          checked={enabled}
-          onCheckedChange={(v: boolean | 'indeterminate') => setEnabled(v === true)}
-          disabled={loading || saving}
-        >
-          Enable WebP conversion on upload
-        </Checkbox>
-
-        <Box>
-          <Field.Root name="webpQuality">
-            <Field.Label>WebP quality — {quality}</Field.Label>
-            <Box paddingTop={2} style={{ maxWidth: 360 }}>
-              <input
-                type="range"
-                min={limits.minWebpQuality}
-                max={limits.maxWebpQuality}
-                step={1}
-                value={quality}
-                disabled={loading || saving}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => setQuality(Number(e.target.value))}
-                style={{ width: '100%', accentColor: '#4945ff', cursor: 'pointer' }}
-              />
-            </Box>
-            <Box paddingTop={1}>
-              <Typography variant="pi" textColor="neutral500">
-                75–90 recommended. Higher = sharper but larger. Default 82.
-              </Typography>
-            </Box>
+        <div style={gridRow}>
+          <Field.Root
+            name="defaultChoice"
+            hint="Pre-selected option when opening the Media Library upload dialog for a new image."
+          >
+            <Field.Label>Default upload choice</Field.Label>
+            <SingleSelect
+              value={defaultChoice}
+              onChange={(v: string | number) => setDefaultChoice(v as OptimizationChoice)}
+              disabled={loading || saving}
+            >
+              <SingleSelectOption value="global">Apply global settings</SingleSelectOption>
+              <SingleSelectOption value="original">Keep original</SingleSelectOption>
+              <SingleSelectOption value="custom">Custom</SingleSelectOption>
+            </SingleSelect>
+            <Field.Hint />
           </Field.Root>
-        </Box>
+
+          <Field.Root
+            name="defaultMode"
+            hint="Convert to WebP transforms raster images to .webp; Compress keeps the original format."
+          >
+            <Field.Label>Global optimization format</Field.Label>
+            <SingleSelect
+              value={defaultMode}
+              onChange={(v: string | number) => setDefaultMode(v as OptimizationMode)}
+              disabled={loading || saving}
+            >
+              <SingleSelectOption value="webp">Convert to WebP</SingleSelectOption>
+              <SingleSelectOption value="compress">Compress (keep format)</SingleSelectOption>
+            </SingleSelect>
+            <Field.Hint />
+          </Field.Root>
+        </div>
+
+        <div style={gridRow}>
+          <Box>
+            <Field.Root name="webpQuality">
+              <Field.Label>WebP quality — {quality}</Field.Label>
+              <Box paddingTop={2} style={{ maxWidth: 360 }}>
+                <input
+                  type="range"
+                  min={limits.minWebpQuality}
+                  max={limits.maxWebpQuality}
+                  step={1}
+                  value={quality}
+                  disabled={loading || saving}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setQuality(Number(e.target.value))}
+                  style={{ width: '100%', accentColor: '#4945ff', cursor: 'pointer' }}
+                />
+              </Box>
+              <Box paddingTop={1}>
+                <Typography variant="pi" textColor="neutral500">
+                  75–90 recommended. Default 82.
+                </Typography>
+              </Box>
+            </Field.Root>
+          </Box>
+
+          <Box>
+            <Field.Root name="jpegQuality">
+              <Field.Label>JPEG quality — {jpegQuality}</Field.Label>
+              <Box paddingTop={2} style={{ maxWidth: 360 }}>
+                <input
+                  type="range"
+                  min={limits.minJpegQuality}
+                  max={limits.maxJpegQuality}
+                  step={1}
+                  value={jpegQuality}
+                  disabled={loading || saving}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                    setJpegQuality(Number(e.target.value))
+                  }
+                  style={{ width: '100%', accentColor: '#4945ff', cursor: 'pointer' }}
+                />
+              </Box>
+              <Box paddingTop={1}>
+                <Typography variant="pi" textColor="neutral500">
+                  Used in Compress mode for JPEG files. Default 80.
+                </Typography>
+              </Box>
+            </Field.Root>
+          </Box>
+
+          <Box>
+            <Field.Root name="pngCompressionLevel">
+              <Field.Label>PNG compression level — {pngCompressionLevel}</Field.Label>
+              <Box paddingTop={2} style={{ maxWidth: 360 }}>
+                <input
+                  type="range"
+                  min={limits.minPngCompressionLevel}
+                  max={limits.maxPngCompressionLevel}
+                  step={1}
+                  value={pngCompressionLevel}
+                  disabled={loading || saving}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                    setPngCompressionLevel(Number(e.target.value))
+                  }
+                  style={{ width: '100%', accentColor: '#4945ff', cursor: 'pointer' }}
+                />
+              </Box>
+              <Box paddingTop={1}>
+                <Typography variant="pi" textColor="neutral500">
+                  0–9 (higher = smaller file, slower). Used in Compress mode for PNG files. Default 9.
+                </Typography>
+              </Box>
+            </Field.Root>
+          </Box>
+        </div>
 
         <Divider />
 
