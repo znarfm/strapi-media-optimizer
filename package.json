@@ -1,5 +1,5 @@
 {
-  "version": "3.0.5",
+  "version": "0.1.0",
   "keywords": [
     "strapi",
     "strapi-plugin",
@@ -54,6 +54,7 @@
     "README.md"
   ],
   "scripts": {
+    "prepare": "strapi-plugin build",
     "build": "strapi-plugin build",
     "prepublishOnly": "strapi-plugin build",
     "watch": "strapi-plugin watch",
