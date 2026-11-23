@@ -1,0 +1,111 @@
+{
+  "version": "3.0.5",
+  "keywords": [
+    "strapi",
+    "strapi-plugin",
+    "webp",
+    "upload",
+    "media",
+    "s3",
+    "migration",
+    "optimization",
+    "webp-converter",
+    "webp-convertor",
+    "image-converter",
+    "image-convertor",
+    "image-optimization",
+    "file-upload",
+    "upload-validation",
+    "upload-security",
+    "magic-bytes",
+    "svg-sanitizer",
+    "svg-xss",
+    "pdf-validation",
+    "file-type-validation",
+    "file-upload-security",
+    "malicious-file-upload",
+    "allowed-file-types",
+    "media-library",
+    "strapi5"
+  ],
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./strapi-admin": {
+      "types": "./dist/admin/src/index.d.ts",
+      "source": "./admin/src/index.ts",
+      "import": "./dist/admin/index.mjs",
+      "require": "./dist/admin/index.js",
+      "default": "./dist/admin/index.js"
+    },
+    "./strapi-server": {
+      "types": "./dist/server/src/index.d.ts",
+      "source": "./server/src/index.ts",
+      "import": "./dist/server/index.mjs",
+      "require": "./dist/server/index.js",
+      "default": "./dist/server/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "strapi-plugin build",
+    "prepublishOnly": "strapi-plugin build",
+    "watch": "strapi-plugin watch",
+    "watch:link": "strapi-plugin watch:link",
+    "verify": "strapi-plugin verify",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ts:front": "npx tsc -p admin/tsconfig.json --noEmit",
+    "test:ts:back": "npx tsc -p server/tsconfig.json --noEmit",
+    "test:ts:tests": "npx tsc -p server/tsconfig.test.json --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1052.0",
+    "file-type": "16.5.4"
+  },
+  "devDependencies": {
+    "@strapi/design-system": "^2.0.0-rc.30",
+    "@strapi/icons": "^2.0.0-rc.30",
+    "@strapi/sdk-plugin": "^6.0.1",
+    "@strapi/strapi": "^5.33.0",
+    "@strapi/typescript-utils": "^5.33.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "prettier": "^3.8.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-intl": "^6.8.9",
+    "react-router-dom": "^6.30.3",
+    "styled-components": "^6.4.0",
+    "typescript": "^5.6.0",
+    "vitest": "3.2.7"
+  },
+  "peerDependencies": {
+    "@strapi/design-system": "^2.0.0-rc.30",
+    "@strapi/icons": "^2.0.0-rc.30",
+    "@strapi/sdk-plugin": "^6.0.0",
+    "@strapi/strapi": "^5.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.0.0",
+    "sharp": ">=0.30.0",
+    "styled-components": "^6.0.0"
+  },
+  "strapi": {
+    "kind": "plugin",
+    "name": "make-media-optimizer",
+    "displayName": "Make Media Optimizer",
+    "description": "Upload security and WebP optimization: blocks malicious file uploads, validates SVG and PDF content, converts images to WebP, and migrates media to S3."
+  },
+  "name": "make-media-optimizer",
+  "description": "Secure and optimize Strapi 5 uploads: blocks malicious file uploads with magic-byte file type validation, scans SVG and PDF content, converts images to WebP, and migrates media to S3.",
+  "license": "MIT",
+  "private": true
+}
