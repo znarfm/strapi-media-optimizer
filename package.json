@@ -54,7 +54,6 @@
     "README.md"
   ],
   "scripts": {
-    "prepare": "strapi-plugin build",
     "build": "strapi-plugin build",
     "prepublishOnly": "strapi-plugin build",
     "watch": "strapi-plugin watch",
