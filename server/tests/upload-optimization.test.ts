@@ -259,4 +259,78 @@ describe('optimizeRasterUpload', () => {
     expect(meta.width).toBe(60);
     expect(meta.height).toBe(45);
   });
+
+  it('preserves aspect ratio on resize and supports single-dimension maxWidth', async () => {
+    let sharpAvailable = true;
+    try {
+      require.resolve('sharp');
+    } catch {
+      sharpAvailable = false;
+    }
+    if (!sharpAvailable) return;
+
+    const sharp = require('sharp');
+    const pngBuf = await sharp({
+      create: { width: 200, height: 100, channels: 4, background: { r: 0, g: 128, b: 255, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+
+    const file = files.make('wide.png', 'image/png', pngBuf);
+    await optimizeRasterUpload(fakeStrapi, file, 'webp', {
+      mode: 'webp',
+      webpQuality: 80,
+      jpegQuality: 80,
+      pngCompressionLevel: 9,
+      maxWidth: 100,
+      maxHeight: 0,
+    });
+
+    const meta = await sharp(file.filepath).metadata();
+    expect(meta.format).toBe('webp');
+    expect(meta.width).toBe(100);
+    expect(meta.height).toBe(50);
+  });
+
+  it('optimizes memory-buffered uploads without filepath', async () => {
+    let sharpAvailable = true;
+    try {
+      require.resolve('sharp');
+    } catch {
+      sharpAvailable = false;
+    }
+    if (!sharpAvailable) return;
+
+    const sharp = require('sharp');
+    const pngBuf = await sharp({
+      create: { width: 80, height: 60, channels: 4, background: { r: 10, g: 20, b: 30, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+
+    const file = {
+      originalFilename: 'mem.png',
+      filepath: '',
+      mimetype: 'image/png',
+      size: pngBuf.length,
+      buffer: pngBuf,
+    };
+
+    await optimizeRasterUpload(fakeStrapi, file, 'webp', {
+      mode: 'webp',
+      webpQuality: 80,
+      jpegQuality: 80,
+      pngCompressionLevel: 9,
+      maxWidth: 0,
+      maxHeight: 0,
+    });
+
+    expect(file.mimetype).toBe('image/webp');
+    expect(file.originalFilename).toBe('mem.webp');
+    expect(file.buffer).toBeInstanceOf(Buffer);
+    const meta = await sharp(file.buffer).metadata();
+    expect(meta.format).toBe('webp');
+    expect(meta.width).toBe(80);
+    expect(meta.height).toBe(60);
+  });
 });

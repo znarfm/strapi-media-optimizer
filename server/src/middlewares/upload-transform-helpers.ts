@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'fs/promises';
+import { writeFile } from 'fs/promises';
 import path from 'path';
 import { getSharp } from '../host-sharp';
 import type { Core } from '@strapi/strapi';
@@ -17,6 +17,7 @@ import {
   TYPE_SNIFF_BYTES,
   detectMimeFromBuffer,
   readHeadBytes,
+  readWholeUpload,
   type UploadFile,
 } from './upload-file';
 import {
@@ -204,7 +205,7 @@ export async function optimizeRasterUpload(
   mode: OptimizationMode,
   optSettings: OptimizationSettings
 ) {
-  const input = await readFile(file.filepath);
+  const input = await readWholeUpload(file);
   try {
     const sharpFn = getSharp(strapi);
     const metadata = await sharpFn(input, { failOn: 'error' }).metadata();
@@ -218,12 +219,13 @@ export async function optimizeRasterUpload(
     const sourceHeight = metadata.height ?? 0;
     const targetWidth = optSettings.maxWidth;
     const targetHeight = optSettings.maxHeight;
+    const hasTargetWidth = targetWidth > 0;
+    const hasTargetHeight = targetHeight > 0;
     const shouldResize =
-      targetWidth > 0 &&
-      targetHeight > 0 &&
       sourceWidth > 0 &&
       sourceHeight > 0 &&
-      (targetWidth !== sourceWidth || targetHeight !== sourceHeight);
+      ((hasTargetWidth && sourceWidth > targetWidth) ||
+        (hasTargetHeight && sourceHeight > targetHeight));
 
     if (format === 'webp' && mode === 'webp' && !shouldResize) {
       return;
@@ -232,7 +234,11 @@ export async function optimizeRasterUpload(
     let pipeline = sharpFn(input, { failOn: 'error' }).rotate();
 
     if (shouldResize) {
-      pipeline = pipeline.resize(targetWidth, targetHeight, { fit: 'fill' });
+      pipeline = pipeline.resize(
+        hasTargetWidth ? targetWidth : undefined,
+        hasTargetHeight ? targetHeight : undefined,
+        { fit: 'inside', withoutEnlargement: true }
+      );
     }
 
     if (mode === 'webp') {
@@ -266,7 +272,9 @@ export async function optimizeRasterUpload(
       return;
     }
 
-    await writeFile(file.filepath, outBuffer);
+    if (file.filepath) {
+      await writeFile(file.filepath, outBuffer);
+    }
     file.size = outBuffer.length;
     if (file.buffer !== undefined) file.buffer = outBuffer;
 
@@ -418,7 +426,7 @@ export async function processUploadFiles(ctx: any, strapi: Core.Strapi) {
   for (let fileIndex = 0; fileIndex < filesToProcess.length; fileIndex++) {
     const file = filesToProcess[fileIndex] as UploadFile;
     try {
-      if (!file?.filepath || !file?.originalFilename) {
+      if ((!file?.filepath && !file?.buffer) || !file?.originalFilename) {
         throw new UploadRejectedError('Invalid file upload.');
       }
 
