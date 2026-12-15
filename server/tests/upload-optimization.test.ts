@@ -333,4 +333,52 @@ describe('optimizeRasterUpload', () => {
     expect(meta.width).toBe(80);
     expect(meta.height).toBe(60);
   });
+
+  it('preserves animation when converting animated GIF to WebP', async () => {
+    let sharpAvailable = true;
+    try {
+      require.resolve('sharp');
+    } catch {
+      sharpAvailable = false;
+    }
+    if (!sharpAvailable) return;
+
+    const sharp = require('sharp');
+    const width = 40;
+    const frameHeight = 30;
+    const frames = 3;
+    const frameColors = [
+      { r: 255, g: 0, b: 0, alpha: 1 },
+      { r: 0, g: 255, b: 0, alpha: 1 },
+      { r: 0, g: 0, b: 255, alpha: 1 },
+    ];
+    const rawFrames = await Promise.all(
+      frameColors.map((background) =>
+        sharp({ create: { width, height: frameHeight, channels: 4, background } }).raw().toBuffer()
+      )
+    );
+    const gifBuf = await sharp(Buffer.concat(rawFrames), {
+      raw: { width, height: frameHeight * frames, channels: 4, pageHeight: frameHeight },
+    })
+      .gif({ delay: [100, 100, 100] })
+      .toBuffer();
+
+    const file = files.make('anim.gif', 'image/gif', gifBuf);
+    await optimizeRasterUpload(fakeStrapi, file, 'webp', {
+      mode: 'webp',
+      webpQuality: 80,
+      jpegQuality: 80,
+      pngCompressionLevel: 9,
+      maxWidth: 20,
+      maxHeight: 0,
+    });
+
+    expect(file.mimetype).toBe('image/webp');
+    expect(file.originalFilename).toBe('anim.webp');
+    const meta = await sharp(file.filepath, { animated: true }).metadata();
+    expect(meta.format).toBe('webp');
+    expect(meta.pages).toBe(frames);
+    expect(meta.width).toBe(20);
+    expect(meta.pageHeight).toBe(15);
+  });
 });

@@ -231,7 +231,8 @@ export async function optimizeRasterUpload(
       return;
     }
 
-    let pipeline = sharpFn(input, { failOn: 'error' }).rotate();
+    const isAnimated = (metadata.pages ?? 1) > 1 && (format === 'gif' || format === 'webp');
+    let pipeline = sharpFn(input, { failOn: 'error', animated: isAnimated }).rotate();
 
     if (shouldResize) {
       pipeline = pipeline.resize(

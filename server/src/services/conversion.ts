@@ -33,7 +33,7 @@ async function toWebPBuffer(
   quality: number,
   lossless = false
 ): Promise<Buffer> {
-  const pipeline = getSharp(strapi)(buffer, { failOn: 'error' }).rotate();
+  const pipeline = getSharp(strapi)(buffer, { failOn: 'error', animated: true }).rotate();
   return lossless ? pipeline.webp({ lossless: true }).toBuffer() : pipeline.webp({ quality }).toBuffer();
 }
 
