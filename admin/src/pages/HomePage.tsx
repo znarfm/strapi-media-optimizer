@@ -2424,7 +2424,7 @@ const HomePage = () => {
   return (
     <Layouts.Root>
       <Layouts.Header
-        title="Make Media Optimizer"
+        title="Media Optimizer"
         subtitle="Configure WebP encoding for uploads and run operator-controlled migration helpers."
       />
       <Layouts.Content>

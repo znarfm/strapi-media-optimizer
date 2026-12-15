@@ -21,7 +21,7 @@ export default {
       icon: PluginIcon,
       intlLabel: {
         id: `${PLUGIN_ID}.plugin.name`,
-        defaultMessage: "Make Media Optimizer",
+        defaultMessage: "Media Optimizer",
       },
       Component: async () => {
         const { App } = await import("./pages/App");

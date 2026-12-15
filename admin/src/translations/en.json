@@ -1,5 +1,5 @@
 {
-  "plugin.name": "Make Media Optimizer",
+  "plugin.name": "Media Optimizer",
   "settings.mode.webp": "Convert to WebP",
   "settings.mode.webp.description": "JPEG and PNG files are converted to WebP format for significantly smaller file sizes.",
   "settings.mode.compress": "Compress (keep format)",

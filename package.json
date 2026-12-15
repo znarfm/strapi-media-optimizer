@@ -100,7 +100,7 @@
   "strapi": {
     "kind": "plugin",
     "name": "make-media-optimizer",
-    "displayName": "Make Media Optimizer",
+    "displayName": "Media Optimizer",
     "description": "Upload security and WebP optimization: blocks malicious file uploads, validates SVG and PDF content, converts images to WebP, and migrates media to S3."
   },
   "name": "make-media-optimizer",

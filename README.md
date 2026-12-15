@@ -1,4 +1,4 @@
-# make-media-optimizer
+# Media Optimizer
 
 Strapi 5 media optimization and upload security plugin.
 
@@ -55,7 +55,7 @@ npm run build
 npm run develop
 ```
 
-Open **Make Media Optimizer** in the admin sidebar (`/admin/plugins/make-media-optimizer`) to configure optimization defaults, quality, and allowed file types.
+Open **Media Optimizer** in the admin sidebar (`/admin/plugins/make-media-optimizer`) to configure optimization defaults, quality, and allowed file types.
 
 ---
 
@@ -113,7 +113,7 @@ export default ({ env }) => ({
 
 ## Permissions
 
-Configure under **Settings → Roles → Make Media Optimizer**:
+Configure under **Settings → Roles → Media Optimizer**:
 
 | Action | Unlocks |
 |---|---|
