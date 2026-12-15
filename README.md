@@ -20,18 +20,12 @@ Built on top of [strapi-plugin-media-webp-convertor](https://github.com/giri943/
 
 ## Installation
 
-Build a tarball from this repo:
-
 ```bash
-pnpm install
-pnpm build
-npm pack
-```
-
-Copy the generated `media-optimizer-<version>.tgz` into your Strapi project (e.g. `vendor/`) and install it:
-
-```bash
-npm install ./vendor/media-optimizer-0.1.0.tgz
+npm install strapi-media-optimizer
+# or
+pnpm add strapi-media-optimizer
+# or
+yarn add strapi-media-optimizer
 ```
 
 ## Setup

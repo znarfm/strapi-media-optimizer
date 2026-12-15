@@ -51,7 +51,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "strapi-plugin build",
@@ -103,7 +104,16 @@
     "displayName": "Media Optimizer",
     "description": "Upload security and WebP optimization: blocks malicious file uploads, validates SVG and PDF content, converts images to WebP, and migrates media to S3."
   },
-  "name": "media-optimizer",
+  "name": "strapi-media-optimizer",
   "description": "Secure and optimize Strapi 5 uploads: blocks malicious file uploads with magic-byte file type validation, scans SVG and PDF content, converts images to WebP, and migrates media to S3.",
-  "private": true
+  "license": "MIT",
+  "author": "Meinard Francisco",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/znarfm/media-optimizer.git"
+  },
+  "homepage": "https://github.com/znarfm/media-optimizer#readme",
+  "bugs": {
+    "url": "https://github.com/znarfm/media-optimizer/issues"
+  }
 }
