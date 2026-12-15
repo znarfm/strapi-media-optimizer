@@ -4,29 +4,22 @@ const PluginIcon = () => (
     viewBox="0 0 24 24"
     width="2em"
     height="2em"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
     aria-hidden="true"
     focusable="false"
   >
-    {/* Image frame — scaled to fill the viewBox */}
-    <rect
-      x="1" y="1.5" width="16.5" height="13.5" rx="2"
-      fill="none" stroke="currentColor" strokeWidth="1.5"
-    />
+    {/* Open rounded image frame */}
+    <path d="M14.5 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7.5" />
     {/* Sun */}
-    <circle cx="5" cy="6" r="1.5" fill="currentColor" />
+    <circle cx="8.5" cy="9.5" r="2" />
     {/* Mountain */}
-    <path
-      d="M1.5 13.5 L5.5 8.5 L8.5 11.5 L11.5 8 L17 13.5 Z"
-      fill="currentColor"
-    />
-    {/* W badge — large circle anchored to bottom-right corner */}
-    <circle cx="18" cy="18" r="6" fill="currentColor" />
-    {/* W letter inside badge */}
-    <path
-      d="M13.5 15 L15 21.5 L18 17 L21 21.5 L22.5 15"
-      fill="none" stroke="white" strokeWidth="1.5"
-      strokeLinecap="round" strokeLinejoin="round"
-    />
+    <path d="M3.9 20.1 10.6 13.4a1.3 1.3 0 0 1 1.8 0l6.7 6.7" />
+    {/* Four-point sparkle */}
+    <path d="M18.5 2.5c.3 2.2 1.3 3.2 3.5 3.5-2.2.3-3.2 1.3-3.5 3.5-.3-2.2-1.3-3.2-3.5-3.5 2.2-.3 3.2-1.3 3.5-3.5Z" />
   </svg>
 );
 
