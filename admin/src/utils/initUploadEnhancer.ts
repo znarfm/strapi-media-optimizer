@@ -149,9 +149,9 @@ const isOptimizerMutationNode = (node: Node): boolean => {
   }
 
   return Boolean(
-    node.id === 'make-media-optimizer-upload-bridge' ||
+    node.id === 'media-optimizer-upload-bridge' ||
       node.closest(
-        '#make-media-optimizer-upload-bridge, [data-optimizer-action-host], [data-optimizer-footer-host], [data-optimizer-staged-modal]'
+        '#media-optimizer-upload-bridge, [data-optimizer-action-host], [data-optimizer-footer-host], [data-optimizer-staged-modal]'
       )
   );
 };
@@ -311,7 +311,7 @@ const ensureBridgeMountedOn = (container: Element, isDialog: boolean) => {
   }
 
   bridgeHost = document.createElement('div');
-  bridgeHost.id = 'make-media-optimizer-upload-bridge';
+  bridgeHost.id = 'media-optimizer-upload-bridge';
   bridgeHost.style.cssText = 'display:none;';
   container.appendChild(bridgeHost);
 

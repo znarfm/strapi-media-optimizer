@@ -59,7 +59,7 @@ export function getSharp(strapi?: { dirs?: { app?: { root?: unknown } }; log?: {
       const found = resolveThrough(root, chain);
       if (!found) continue;
       cached = found.sharp;
-      strapi?.log?.debug?.(`[make-media-optimizer] using sharp from ${found.from}`);
+      strapi?.log?.debug?.(`[media-optimizer] using sharp from ${found.from}`);
       return cached;
     }
   }

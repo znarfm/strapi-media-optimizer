@@ -1,4 +1,4 @@
-export const PLUGIN_ID = 'make-media-optimizer';
+export const PLUGIN_ID = 'media-optimizer';
 
 export type OptimizationChoice = 'original' | 'global' | 'custom';
 export type OptimizationMode = 'webp' | 'compress';

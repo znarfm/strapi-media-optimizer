@@ -28,10 +28,10 @@ pnpm build
 npm pack
 ```
 
-Copy the generated `make-media-optimizer-<version>.tgz` into your Strapi project (e.g. `vendor/`) and install it:
+Copy the generated `media-optimizer-<version>.tgz` into your Strapi project (e.g. `vendor/`) and install it:
 
 ```bash
-npm install ./vendor/make-media-optimizer-0.1.0.tgz
+npm install ./vendor/media-optimizer-0.1.0.tgz
 ```
 
 ## Setup
@@ -42,7 +42,7 @@ Enable the plugin in `config/plugins.ts` (or `.js`):
 
 ```ts
 export default () => ({
-  'make-media-optimizer': {
+  'media-optimizer': {
     enabled: true,
   },
 });
@@ -55,7 +55,7 @@ npm run build
 npm run develop
 ```
 
-Open **Media Optimizer** in the admin sidebar (`/admin/plugins/make-media-optimizer`) to configure optimization defaults, quality, and allowed file types.
+Open **Media Optimizer** in the admin sidebar (`/admin/plugins/media-optimizer`) to configure optimization defaults, quality, and allowed file types.
 
 ---
 
@@ -65,7 +65,7 @@ Define all defaults in `config/plugins.ts` instead of using the GUI:
 
 ```ts
 export default ({ env }) => ({
-  'make-media-optimizer': {
+  'media-optimizer': {
     enabled: true,
     config: {
       // --- Upload optimization ---

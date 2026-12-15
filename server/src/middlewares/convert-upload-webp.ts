@@ -18,7 +18,7 @@ export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) => {
       const message = error instanceof Error ? error.message : String(error);
 
       if (!rejected) {
-        strapi.log.error(`[make-media-optimizer] Upload transform error: ${message}`);
+        strapi.log.error(`[media-optimizer] Upload transform error: ${message}`);
       }
 
       // The response is written here rather than rethrown. Core's error middleware maps a
