@@ -17,7 +17,6 @@ import {
   TextInput,
   Typography,
 } from '@strapi/design-system';
-import { Check } from '@strapi/icons';
 import { Layouts, useNotification } from '@strapi/strapi/admin';
 import type { OptimizationChoice, OptimizationMode } from '../pluginId';
 import { setGlobalSettings } from '../utils/uploadAssetStore';
@@ -124,7 +123,9 @@ const UploadOptimizationPanel = () => {
     });
   };
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const save = async () => {
     const parsedSvgSize = Number(maxSvgSize);
@@ -190,46 +191,16 @@ const UploadOptimizationPanel = () => {
     <Box background="neutral0" padding={6} hasRadius shadow="filterShadow">
       <Flex direction="column" alignItems="stretch" gap={6}>
         <Flex justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
-          <Box>
-            <Typography variant="delta" tag="h2">Upload optimization</Typography>
-            <Box paddingTop={1}>
-              <Typography variant="pi" textColor="neutral600">
-                Global defaults for new uploads. Can be overridden per image in the upload dialog.
-              </Typography>
-            </Box>
-          </Box>
-          <Button
-            variant="tertiary"
-            size="S"
-            disabled={
-              loading ||
-              saving ||
-              (defaultChoice === 'global' &&
-                defaultMode === 'webp' &&
-                quality === 82 &&
-                jpegQuality === 80 &&
-                pngCompressionLevel === 9)
-            }
-            onClick={() => {
-              setDefaultChoice('global');
-              setDefaultMode('webp');
-              setQuality(82);
-              setJpegQuality(80);
-              setPngCompressionLevel(9);
-            }}
-          >
-            Reset to defaults
-          </Button>
+          <Typography variant="delta" tag="h2">
+            Upload optimization
+          </Typography>
         </Flex>
 
         <Divider />
 
         <Grid.Root gap={4}>
           <Grid.Item col={6} s={12} xs={12} direction="column" alignItems="stretch">
-            <Field.Root
-              name="defaultChoice"
-              hint="Default behavior for new image uploads."
-            >
+            <Field.Root name="defaultChoice">
               <Field.Label>Default upload choice</Field.Label>
               <SingleSelect
                 value={defaultChoice}
@@ -239,15 +210,11 @@ const UploadOptimizationPanel = () => {
                 <SingleSelectOption value="global">Apply global settings</SingleSelectOption>
                 <SingleSelectOption value="original">Keep original</SingleSelectOption>
               </SingleSelect>
-              <Field.Hint />
             </Field.Root>
           </Grid.Item>
 
           <Grid.Item col={6} s={12} xs={12} direction="column" alignItems="stretch">
-            <Field.Root
-              name="defaultMode"
-              hint="WebP converts format; Compress keeps original format."
-            >
+            <Field.Root name="defaultMode">
               <Field.Label>Global optimization format</Field.Label>
               <SingleSelect
                 value={defaultMode}
@@ -257,30 +224,14 @@ const UploadOptimizationPanel = () => {
                 <SingleSelectOption value="webp">Convert to WebP</SingleSelectOption>
                 <SingleSelectOption value="compress">Compress (keep format)</SingleSelectOption>
               </SingleSelect>
-              <Field.Hint />
             </Field.Root>
           </Grid.Item>
         </Grid.Root>
 
         <Grid.Root gap={4}>
           <Grid.Item col={4} s={6} xs={12} direction="column" alignItems="stretch">
-            <Field.Root
-              name="webpQuality"
-              hint={`Range ${limits.minWebpQuality}–${limits.maxWebpQuality}. Default 82.`}
-            >
-              <Flex justifyContent="space-between" alignItems="center">
-                <Field.Label>WebP quality</Field.Label>
-                {quality !== 82 && (
-                  <Button
-                    variant="ghost"
-                    size="S"
-                    disabled={loading || saving}
-                    onClick={() => setQuality(82)}
-                  >
-                    Default (82)
-                  </Button>
-                )}
-              </Flex>
+            <Field.Root name="webpQuality">
+              <Field.Label>WebP quality</Field.Label>
               <NumberInput
                 value={quality}
                 min={limits.minWebpQuality}
@@ -291,28 +242,12 @@ const UploadOptimizationPanel = () => {
                   if (v !== undefined) setQuality(v);
                 }}
               />
-              <Field.Hint />
             </Field.Root>
           </Grid.Item>
 
           <Grid.Item col={4} s={6} xs={12} direction="column" alignItems="stretch">
-            <Field.Root
-              name="jpegQuality"
-              hint={`Range ${limits.minJpegQuality}–${limits.maxJpegQuality}. Default 80.`}
-            >
-              <Flex justifyContent="space-between" alignItems="center">
-                <Field.Label>JPEG quality</Field.Label>
-                {jpegQuality !== 80 && (
-                  <Button
-                    variant="ghost"
-                    size="S"
-                    disabled={loading || saving}
-                    onClick={() => setJpegQuality(80)}
-                  >
-                    Default (80)
-                  </Button>
-                )}
-              </Flex>
+            <Field.Root name="jpegQuality">
+              <Field.Label>JPEG quality</Field.Label>
               <NumberInput
                 value={jpegQuality}
                 min={limits.minJpegQuality}
@@ -323,28 +258,12 @@ const UploadOptimizationPanel = () => {
                   if (v !== undefined) setJpegQuality(v);
                 }}
               />
-              <Field.Hint />
             </Field.Root>
           </Grid.Item>
 
           <Grid.Item col={4} s={6} xs={12} direction="column" alignItems="stretch">
-            <Field.Root
-              name="pngCompressionLevel"
-              hint={`Range ${limits.minPngCompressionLevel}–${limits.maxPngCompressionLevel}. Default 9.`}
-            >
-              <Flex justifyContent="space-between" alignItems="center">
-                <Field.Label>PNG compression</Field.Label>
-                {pngCompressionLevel !== 9 && (
-                  <Button
-                    variant="ghost"
-                    size="S"
-                    disabled={loading || saving}
-                    onClick={() => setPngCompressionLevel(9)}
-                  >
-                    Default (9)
-                  </Button>
-                )}
-              </Flex>
+            <Field.Root name="pngCompressionLevel">
+              <Field.Label>PNG compression</Field.Label>
               <NumberInput
                 value={pngCompressionLevel}
                 min={limits.minPngCompressionLevel}
@@ -355,21 +274,15 @@ const UploadOptimizationPanel = () => {
                   if (v !== undefined) setPngCompressionLevel(v);
                 }}
               />
-              <Field.Hint />
             </Field.Root>
           </Grid.Item>
         </Grid.Root>
 
         <Divider />
 
-        <Box>
-          <Typography variant="delta" tag="h2">Upload security</Typography>
-          <Box paddingTop={1}>
-            <Typography variant="pi" textColor="neutral600">
-              Validates magic bytes, scans SVG/PDF for scripts, and blocks unapproved file types.
-            </Typography>
-          </Box>
-        </Box>
+        <Typography variant="delta" tag="h2">
+          Upload security
+        </Typography>
 
         <Flex direction="column" alignItems="stretch" gap={3}>
           <Checkbox
@@ -389,7 +302,7 @@ const UploadOptimizationPanel = () => {
           </Checkbox>
 
           <Box style={{ maxWidth: 220 }}>
-            <Field.Root name="maxSvgSizeMb" hint={`Max SVG size (${limits.minSvgSizeMb}–${limits.maxSvgSizeMb} MB)`}>
+            <Field.Root name="maxSvgSizeMb">
               <Field.Label>Max SVG size (MB)</Field.Label>
               <Field.Input
                 type="number"
@@ -400,7 +313,6 @@ const UploadOptimizationPanel = () => {
                 onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxSvgSize(e.target.value)}
                 disabled={loading || saving}
               />
-              <Field.Hint />
             </Field.Root>
           </Box>
         </Flex>
@@ -414,7 +326,9 @@ const UploadOptimizationPanel = () => {
               onCheckedChange={(v: boolean | 'indeterminate') => setTypePolicy(v === true)}
               disabled={loading || saving}
             >
-              <Typography variant="omega" fontWeight="bold">Enforce allowed file types ({allowedExtensions.length} selected)</Typography>
+              <Typography variant="omega" fontWeight="bold">
+                Allowed file types ({allowedExtensions.length})
+              </Typography>
             </Checkbox>
 
             <Flex gap={2}>
@@ -424,32 +338,29 @@ const UploadOptimizationPanel = () => {
                 onClick={() => setShowAdvancedExtensions((v) => !v)}
                 disabled={loading || saving || !typePolicy}
               >
-                {showAdvancedExtensions ? 'Hide individual extensions' : 'Customize extensions'}
+                {showAdvancedExtensions ? 'Hide extensions' : 'Edit extensions'}
               </Button>
               <Button
                 variant="tertiary"
                 size="S"
                 onClick={() => setAllowedExtensions([...limits.defaultFileExtensions].sort())}
-                disabled={loading || saving || !typePolicy || limits.defaultFileExtensions.length === 0}
+                disabled={
+                  loading || saving || !typePolicy || limits.defaultFileExtensions.length === 0
+                }
               >
                 Reset
               </Button>
             </Flex>
           </Flex>
 
-          {!typePolicy && (
-            <Box paddingTop={3}>
-              <Alert title="Uploads are unrestricted" variant="danger" closeLabel="Dismiss">
-                Any file type can be uploaded while this is disabled.
-              </Alert>
-            </Box>
-          )}
-
           <Box paddingTop={3}>
             <Grid.Root gap={4}>
               {limits.supportedFileExtensionGroups.map((group) => {
-                const selectedCount = group.extensions.filter((e) => allowedExtensions.includes(e)).length;
-                const allOn = selectedCount === group.extensions.length && group.extensions.length > 0;
+                const selectedCount = group.extensions.filter((e) =>
+                  allowedExtensions.includes(e)
+                ).length;
+                const allOn =
+                  selectedCount === group.extensions.length && group.extensions.length > 0;
                 return (
                   <Grid.Item
                     key={group.group}
@@ -460,15 +371,7 @@ const UploadOptimizationPanel = () => {
                     direction="column"
                     alignItems="stretch"
                   >
-                    <Box
-                      padding={3}
-                      background="neutral100"
-                      hasRadius
-                      borderColor="neutral150"
-                      borderStyle="solid"
-                      borderWidth="1px"
-                      style={{ height: '100%' }}
-                    >
+                    <Box>
                       <Checkbox
                         checked={allOn}
                         onCheckedChange={(v: boolean | 'indeterminate') =>
@@ -518,7 +421,7 @@ const UploadOptimizationPanel = () => {
         </Box>
 
         <Flex gap={2}>
-          <Button startIcon={<Check />} onClick={() => void save()} loading={saving} disabled={loading}>
+          <Button onClick={() => void save()} loading={saving} disabled={loading}>
             Save settings
           </Button>
           <Button variant="secondary" onClick={() => void load()} disabled={loading || saving}>
@@ -543,7 +446,13 @@ const gridRow: React.CSSProperties = {
 
 /** Red asterisk for required labels (design system has no built-in required marker on Field). */
 const RequiredMark = () => (
-  <Typography tag="span" variant="pi" textColor="danger600" fontWeight="bold" style={{ marginLeft: '0.125rem' }}>
+  <Typography
+    tag="span"
+    variant="pi"
+    textColor="danger600"
+    fontWeight="bold"
+    style={{ marginLeft: '0.125rem' }}
+  >
     *
   </Typography>
 );
@@ -582,7 +491,11 @@ function joinDestObjectKey(destPrefix: string, relativeKey: string): string {
 
 /** HH:MM:SS timestamp for copy/delete log lines. */
 function nowTimestamp(): string {
-  return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return new Date().toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
 }
 function logLine(msg: string): string {
   return `[${nowTimestamp()}] ${msg}`;
@@ -616,7 +529,6 @@ const LocalMigrationCard = () => {
   const [lmInitialTotal, setLmInitialTotal] = useState(0);
   const [lmLog, setLmLog] = useState<string[]>([]);
   const lmStopRef = useRef(false);
-  const [lmLogsOpen, setLmLogsOpen] = useState(false);
 
   const loadLocalStats = useCallback(async () => {
     setStatsLoading(true);
@@ -629,7 +541,9 @@ const LocalMigrationCard = () => {
     }
   }, []);
 
-  useEffect(() => { void loadLocalStats(); }, [loadLocalStats]);
+  useEffect(() => {
+    void loadLocalStats();
+  }, [loadLocalStats]);
 
   const invalidateLmConnection = useCallback(() => {
     setLmConnectionOk(false);
@@ -677,7 +591,6 @@ const LocalMigrationCard = () => {
 
     lmStopRef.current = false;
     setLmRunning(true);
-    setLmLogsOpen(true);
     setLmDone(false);
     setLmSucceeded(0);
     setLmFailed(0);
@@ -758,7 +671,11 @@ const LocalMigrationCard = () => {
   };
 
   const lmFormReady = Boolean(
-    lmRegion.trim() && lmBucket.trim() && lmAccessKeyId.trim() && lmSecretAccessKey.trim() && lmBaseUrl.trim()
+    lmRegion.trim() &&
+    lmBucket.trim() &&
+    lmAccessKeyId.trim() &&
+    lmSecretAccessKey.trim() &&
+    lmBaseUrl.trim()
   );
   const lmProgressPct =
     lmInitialTotal > 0 ? Math.min(100, Math.round((lmSucceeded / lmInitialTotal) * 100)) : 0;
@@ -766,59 +683,45 @@ const LocalMigrationCard = () => {
   return (
     <Box background="neutral0" padding={6} hasRadius shadow="filterShadow">
       <Flex direction="column" alignItems="stretch" gap={5}>
-        <Box>
-          <Typography variant="delta" tag="h2">Local → S3 migration</Typography>
-          <Box paddingTop={1}>
-            <Typography variant="omega" textColor="neutral600">
-              Upload all locally stored media files to an S3 bucket and rewrite the database URLs.
-              Format variants (thumbnail, small, medium, large) are migrated alongside each file.
-              After migration, switch your upload provider to S3 in{' '}
-              <code>config/plugins.ts</code> and restart Strapi.
-            </Typography>
-          </Box>
-        </Box>
+        <Typography variant="delta" tag="h2">
+          Local → S3 migration
+        </Typography>
 
-        <Divider />
-
-        {statsLoading ? (
-          <Typography variant="omega" textColor="neutral500">Checking local files…</Typography>
-        ) : localStats ? (
-          localStats.count === 0 ? (
-            <Box padding={4} background="neutral100" hasRadius>
-              <Typography variant="omega" textColor="neutral600">
-                No local files detected — all media is already on an external provider.
-              </Typography>
-            </Box>
-          ) : (
-            <Box padding={4} background="neutral100" hasRadius>
-              <Typography variant="omega" fontWeight="bold" textColor="neutral800">
-                {localStats.count.toLocaleString()} local file{localStats.count === 1 ? '' : 's'} ·{' '}
-                {localStats.totalSizeMB.toFixed(1)} MB
-              </Typography>
-              <Box paddingTop={1}>
-                <Typography variant="pi" textColor="neutral600">
-                  Stored in <code>public/uploads/</code>. All format variants are included.
-                </Typography>
-              </Box>
-            </Box>
-          )
-        ) : null}
+        {!statsLoading && localStats && (
+          <Typography variant="pi" textColor="neutral600">
+            {localStats.count === 0
+              ? 'No local files.'
+              : `${localStats.count.toLocaleString()} file${localStats.count === 1 ? '' : 's'} · ${localStats.totalSizeMB.toFixed(1)} MB`}
+          </Typography>
+        )}
 
         <div style={gridRow}>
           <Field.Root name="lmRegion">
-            <Field.Label>AWS region<RequiredMark /></Field.Label>
+            <Field.Label>
+              AWS region
+              <RequiredMark />
+            </Field.Label>
             <Field.Input
               value={lmRegion}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => { setLmRegion(e.target.value); invalidateLmConnection(); }}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                setLmRegion(e.target.value);
+                invalidateLmConnection();
+              }}
               placeholder="ap-south-1"
               disabled={lmRunning}
             />
           </Field.Root>
           <Field.Root name="lmBucket">
-            <Field.Label>S3 bucket<RequiredMark /></Field.Label>
+            <Field.Label>
+              S3 bucket
+              <RequiredMark />
+            </Field.Label>
             <Field.Input
               value={lmBucket}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => { setLmBucket(e.target.value); invalidateLmConnection(); }}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                setLmBucket(e.target.value);
+                invalidateLmConnection();
+              }}
               placeholder="my-media-bucket"
               disabled={lmRunning}
             />
@@ -827,21 +730,33 @@ const LocalMigrationCard = () => {
 
         <div style={gridRow}>
           <Field.Root name="lmAccessKeyId">
-            <Field.Label>Access key ID<RequiredMark /></Field.Label>
+            <Field.Label>
+              Access key ID
+              <RequiredMark />
+            </Field.Label>
             <Field.Input
               value={lmAccessKeyId}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => { setLmAccessKeyId(e.target.value); invalidateLmConnection(); }}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                setLmAccessKeyId(e.target.value);
+                invalidateLmConnection();
+              }}
               placeholder="AKIAIOSFODNN7EXAMPLE"
               disabled={lmRunning}
               autoComplete="off"
             />
           </Field.Root>
           <Field.Root name="lmSecretAccessKey">
-            <Field.Label>Secret access key<RequiredMark /></Field.Label>
+            <Field.Label>
+              Secret access key
+              <RequiredMark />
+            </Field.Label>
             <Field.Input
               type="password"
               value={lmSecretAccessKey}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => { setLmSecretAccessKey(e.target.value); invalidateLmConnection(); }}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                setLmSecretAccessKey(e.target.value);
+                invalidateLmConnection();
+              }}
               placeholder="Your secret access key"
               disabled={lmRunning}
               autoComplete="off"
@@ -849,24 +764,23 @@ const LocalMigrationCard = () => {
           </Field.Root>
         </div>
 
-        <Field.Root
-          name="lmBaseUrl"
-          hint="The public URL prefix for served files — e.g. https://my-bucket.s3.ap-south-1.amazonaws.com or your CDN URL. Database records will be updated to this URL."
-        >
-          <Field.Label>Base URL (how files will be served)<RequiredMark /></Field.Label>
+        <Field.Root name="lmBaseUrl">
+          <Field.Label>
+            Base URL (how files will be served)
+            <RequiredMark />
+          </Field.Label>
           <Field.Input
             value={lmBaseUrl}
-            onChange={(e: ChangeEvent<HTMLInputElement>) => { setLmBaseUrl(e.target.value); invalidateLmConnection(); }}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => {
+              setLmBaseUrl(e.target.value);
+              invalidateLmConnection();
+            }}
             placeholder="https://my-bucket.s3.ap-south-1.amazonaws.com"
             disabled={lmRunning}
           />
-          <Field.Hint />
         </Field.Root>
 
-        <Field.Root
-          name="lmKeyPrefix"
-          hint="Optional prefix added before every S3 key. e.g. uploads/ stores files at uploads/filename.jpg. Leave empty for bucket root."
-        >
+        <Field.Root name="lmKeyPrefix">
           <Field.Label>Key prefix (optional)</Field.Label>
           <Field.Input
             value={lmKeyPrefix}
@@ -874,7 +788,6 @@ const LocalMigrationCard = () => {
             placeholder="uploads/"
             disabled={lmRunning}
           />
-          <Field.Hint />
         </Field.Root>
 
         <Flex direction="column" alignItems="stretch" gap={3}>
@@ -901,8 +814,7 @@ const LocalMigrationCard = () => {
             closeLabel="Dismiss"
             onClose={() => setLmDeleteLocal(false)}
           >
-            Each file is deleted immediately after it is successfully uploaded and the database record is
-            updated. Make sure you have a backup before starting.
+            Files are deleted after a successful upload.
           </Alert>
         )}
 
@@ -918,24 +830,11 @@ const LocalMigrationCard = () => {
         )}
 
         {(lmRunning || lmDone) && lmInitialTotal > 0 && (
-          <Box
-            padding={4}
-            background="neutral100"
-            hasRadius
-            borderColor="neutral150"
-            borderStyle="solid"
-            borderWidth="1px"
-          >
-            <Flex justifyContent="space-between" alignItems="baseline" wrap="wrap" gap={2}>
-              <Typography variant="omega" fontWeight="bold" textColor="neutral800">
-                {lmSucceeded.toLocaleString()} / {lmInitialTotal.toLocaleString()} uploaded ({lmProgressPct}%)
-              </Typography>
-              {lmFailed > 0 && (
-                <Typography variant="pi" style={{ color: '#c9553f' }}>
-                  {lmFailed} failed
-                </Typography>
-              )}
-            </Flex>
+          <Box>
+            <Typography variant="omega" fontWeight="bold">
+              {lmSucceeded.toLocaleString()} / {lmInitialTotal.toLocaleString()} uploaded (
+              {lmProgressPct}%){lmFailed > 0 ? ` · ${lmFailed} failed` : ''}
+            </Typography>
             <Box paddingTop={2} width="100%">
               <ProgressBar value={lmProgressPct} max={100} />
             </Box>
@@ -952,7 +851,14 @@ const LocalMigrationCard = () => {
             Test connection
           </Button>
           {lmRunning ? (
-            <Button variant="danger" onClick={() => { lmStopRef.current = true; }}>Stop</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                lmStopRef.current = true;
+              }}
+            >
+              Stop
+            </Button>
           ) : (
             <Button
               onClick={() => void startLmMigration()}
@@ -977,44 +883,28 @@ const LocalMigrationCard = () => {
           )}
         </Flex>
 
-        {(lmLog.length > 0 || lmDone) && (
-          <Box background="neutral0" hasRadius borderColor="neutral150" borderStyle="solid" borderWidth="1px">
-            <div
-              onClick={() => setLmLogsOpen((o) => !o)}
-              style={{ cursor: 'pointer', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
-            >
-              <Typography variant="omega" fontWeight="bold" textColor="neutral700">
-                Execution Logs
-                {lmLog.length > 0 && (
-                  <span style={{ fontWeight: 'normal', marginLeft: 8 }}>
-                    ({lmFailed > 0 ? `${lmFailed} error${lmFailed === 1 ? '' : 's'}, ` : ''}{lmSucceeded} success)
-                  </span>
-                )}
-              </Typography>
-              <Typography variant="pi" textColor="neutral500">{lmLogsOpen ? '▲ Collapse' : '▼ Expand'}</Typography>
-            </div>
-            {lmLogsOpen && (
-              <>
-                {lmDone && (
-                  <Box padding={4} background="success100" borderColor="success200" borderStyle="solid" borderWidth="1px 0 0 0">
-                    <Typography variant="omega" textColor="success600">
-                      Migration complete. Update your upload provider in <code>config/plugins.ts</code> to use S3 and restart Strapi to finish the switch.
-                    </Typography>
-                  </Box>
-                )}
-                {lmLog.length > 0 && (
-                  <Box
-                    padding={3}
-                    background="neutral100"
-                    style={{ maxHeight: 240, overflowY: 'auto', fontFamily: 'monospace', fontSize: 13, lineHeight: 1.6, borderTop: '1px solid #dcdce4' }}
-                  >
-                    {lmLog.map((line, i) => (
-                      <div key={i}>{line}</div>
-                    ))}
-                  </Box>
-                )}
-              </>
-            )}
+        {lmDone && (
+          <Alert title="Migration complete" variant="success" closeLabel="Dismiss">
+            Switch your upload provider to S3 and restart Strapi.
+          </Alert>
+        )}
+
+        {lmLog.length > 0 && (
+          <Box
+            padding={3}
+            background="neutral100"
+            hasRadius
+            style={{
+              maxHeight: 240,
+              overflowY: 'auto',
+              fontFamily: 'monospace',
+              fontSize: 13,
+              lineHeight: 1.6,
+            }}
+          >
+            {lmLog.map((line, i) => (
+              <div key={i}>{line}</div>
+            ))}
           </Box>
         )}
       </Flex>
@@ -1061,7 +951,6 @@ const MigrationPanel = () => {
 
   /* ------ Delete section state ------ */
   const [delExpanded, setDelExpanded] = useState(false);
-  const [copyLogsOpen, setCopyLogsOpen] = useState(false);
   const [delRegion, setDelRegion] = useState('');
   const [delBucket, setDelBucket] = useState('');
   const [delPrefix, setDelPrefix] = useState('');
@@ -1112,7 +1001,7 @@ const MigrationPanel = () => {
     ]
   );
 
-/** After a successful full copy: clear AWS keys from the form; keep counts + report for progress readout and CSV. */
+  /** After a successful full copy: clear AWS keys from the form; keep counts + report for progress readout and CSV. */
   const clearS3CredentialFieldsAfterSuccess = useCallback(() => {
     setSourceAccessKeyId('');
     setSourceSecretAccessKey('');
@@ -1129,7 +1018,9 @@ const MigrationPanel = () => {
     if (!oldP || !newP) {
       setPreview(null);
       setLogVariant('danger');
-      setLog('Old URL prefix and new URL prefix are required. Fill both fields (no blank-only values).');
+      setLog(
+        'Old URL prefix and new URL prefix are required. Fill both fields (no blank-only values).'
+      );
       return;
     }
     setUrlBusy(true);
@@ -1156,7 +1047,12 @@ const MigrationPanel = () => {
       setLog('Old URL prefix and new URL prefix are required before applying a replace.');
       return;
     }
-    if (!window.confirm('This will rewrite URLs in the database. Make sure you have a backup. Continue?')) return;
+    if (
+      !window.confirm(
+        'This will rewrite URLs in the database. Make sure you have a backup. Continue?'
+      )
+    )
+      return;
     setUrlBusy(true);
     setLog(null);
     try {
@@ -1174,7 +1070,9 @@ const MigrationPanel = () => {
   const runS3TestConnection = async () => {
     if (!s3FormReady) {
       setS3ConnectionOk(false);
-      setS3TestMessage('Fill every required source field and the destination bucket before testing.');
+      setS3TestMessage(
+        'Fill every required source field and the destination bucket before testing.'
+      );
       return;
     }
     setS3TestBusy(true);
@@ -1218,7 +1116,6 @@ const MigrationPanel = () => {
     if (!s3FormReady || !s3ConnectionOk) return;
     s3StopRef.current = false;
     setS3CopyRunning(true);
-    setCopyLogsOpen(true);
     setS3CopyComplete(false);
     const copyStartedAt = Date.now();
 
@@ -1231,7 +1128,9 @@ const MigrationPanel = () => {
           const elapsedSec = ((Date.now() - copyStartedAt) / 1000).toFixed(1);
           setCopyLog((p) => [
             ...p,
-            logLine(`Stopped by user after ${elapsedSec}s. Click Resume copy to continue from where it left off.`),
+            logLine(
+              `Stopped by user after ${elapsedSec}s. Click Resume copy to continue from where it left off.`
+            ),
           ]);
           break;
         }
@@ -1253,7 +1152,12 @@ const MigrationPanel = () => {
           if (r.done && s3SourceObjectCount != null) return s3SourceObjectCount;
           return prev + r.copiedKeys.length;
         });
-        setCopyLog((p) => [...p, logLine(`Batch: listed ${r.listed}, copied ${r.copiedKeys.length}. Done = ${String(r.done)}`)]);
+        setCopyLog((p) => [
+          ...p,
+          logLine(
+            `Batch: listed ${r.listed}, copied ${r.copiedKeys.length}. Done = ${String(r.done)}`
+          ),
+        ]);
 
         if (r.done) {
           setS3CopyComplete(true);
@@ -1264,7 +1168,9 @@ const MigrationPanel = () => {
               : `${(elapsedMs / 1000).toFixed(1)} s`;
           setCopyLog((p) => [
             ...p,
-            logLine(`All objects copied successfully in ${elapsedStr}. Credentials cleared. Download the report below.`),
+            logLine(
+              `All objects copied successfully in ${elapsedStr}. Credentials cleared. Download the report below.`
+            ),
           ]);
           clearS3CredentialFieldsAfterSuccess();
           break;
@@ -1272,7 +1178,10 @@ const MigrationPanel = () => {
       }
     } catch (e) {
       const elapsedSec = ((Date.now() - copyStartedAt) / 1000).toFixed(1);
-      setCopyLog((p) => [...p, logLine(`${e instanceof Error ? e.message : 'S3 copy failed'} (after ${elapsedSec}s)`)]);
+      setCopyLog((p) => [
+        ...p,
+        logLine(`${e instanceof Error ? e.message : 'S3 copy failed'} (after ${elapsedSec}s)`),
+      ]);
     } finally {
       setS3CopyRunning(false);
     }
@@ -1291,8 +1200,16 @@ const MigrationPanel = () => {
   };
 
   const startDelete = async () => {
-    if (!delRegion.trim() || !delBucket.trim() || !delAccessKeyId.trim() || !delSecretAccessKey.trim()) {
-      setDelLog((p) => [...p, logLine('Region, bucket, access key ID and secret key are required.')]);
+    if (
+      !delRegion.trim() ||
+      !delBucket.trim() ||
+      !delAccessKeyId.trim() ||
+      !delSecretAccessKey.trim()
+    ) {
+      setDelLog((p) => [
+        ...p,
+        logLine('Region, bucket, access key ID and secret key are required.'),
+      ]);
       return;
     }
     const targetDesc = delPrefix.trim() ? `"${delPrefix.trim()}"` : '(entire bucket)';
@@ -1338,10 +1255,15 @@ const MigrationPanel = () => {
         if (r.done) {
           setDelComplete(true);
           const elapsed = Date.now() - startedAt;
-          const elapsedStr = elapsed >= 60_000 ? `${(elapsed / 60_000).toFixed(1)} min` : `${(elapsed / 1000).toFixed(1)} s`;
+          const elapsedStr =
+            elapsed >= 60_000
+              ? `${(elapsed / 60_000).toFixed(1)} min`
+              : `${(elapsed / 1000).toFixed(1)} s`;
           setDelLog((p) => [
             ...p,
-            logLine(`Delete complete. ${totalDeleted} object${totalDeleted === 1 ? '' : 's'} deleted in ${elapsedStr}. Credentials cleared.`),
+            logLine(
+              `Delete complete. ${totalDeleted} object${totalDeleted === 1 ? '' : 's'} deleted in ${elapsedStr}. Credentials cleared.`
+            ),
           ]);
           setDelAccessKeyId('');
           setDelSecretAccessKey('');
@@ -1350,7 +1272,10 @@ const MigrationPanel = () => {
       }
     } catch (e) {
       const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
-      setDelLog((p) => [...p, logLine(`${e instanceof Error ? e.message : 'Delete failed'} (after ${elapsed}s)`)]);
+      setDelLog((p) => [
+        ...p,
+        logLine(`${e instanceof Error ? e.message : 'Delete failed'} (after ${elapsed}s)`),
+      ]);
     } finally {
       setDelRunning(false);
     }
@@ -1388,10 +1313,10 @@ const MigrationPanel = () => {
   /** Source: region, bucket, prefix (may be empty for whole bucket), and both source keys are required. Destination: bucket required; destination keys optional. */
   const s3FormReady = Boolean(
     region.trim() &&
-      srcBucket.trim() &&
-      sourceAccessKeyId.trim() &&
-      sourceSecretAccessKey.trim() &&
-      dstBucket.trim()
+    srcBucket.trim() &&
+    sourceAccessKeyId.trim() &&
+    sourceSecretAccessKey.trim() &&
+    dstBucket.trim()
   );
   /** Disabled only when the connection test hasn't passed or a copy is already running/complete. URL-migration busy state is intentionally excluded. */
   const copyDisabled = !s3ConnectionOk || !s3FormReady || s3TestBusy || s3CopyComplete;
@@ -1402,7 +1327,9 @@ const MigrationPanel = () => {
 
   const s3TotalForProgress = s3SourceObjectCount ?? 0;
   const s3CopyProgressPct =
-    s3TotalForProgress > 0 ? Math.min(100, Math.round((s3CopiedSoFar / s3TotalForProgress) * 100)) : 0;
+    s3TotalForProgress > 0
+      ? Math.min(100, Math.round((s3CopiedSoFar / s3TotalForProgress) * 100))
+      : 0;
 
   return (
     <Flex direction="column" alignItems="stretch" gap={6}>
@@ -1425,67 +1352,79 @@ const MigrationPanel = () => {
           <Box paddingTop={4}>
             <Box background="neutral0" padding={6} hasRadius shadow="filterShadow">
               <Flex direction="column" alignItems="stretch" gap={5}>
-                <Box>
-                  <Typography variant="delta" tag="h2">URL Rewrite</Typography>
-                  <Box paddingTop={1}>
-                    <Typography variant="omega" textColor="neutral600">
-                      Rewrite the URL prefix stored on every media record (including format thumbnails).
-                      This updates the database only — files in storage are not moved.
-                    </Typography>
-                  </Box>
-                </Box>
-
-                <Divider />
+                <Typography variant="delta" tag="h2">
+                  URL Rewrite
+                </Typography>
 
                 <div style={gridRow}>
-                  <Field.Root name="oldUrlPrefix" hint="The current prefix you want to replace.">
-                    <Field.Label>Old URL prefix<RequiredMark /></Field.Label>
+                  <Field.Root name="oldUrlPrefix">
+                    <Field.Label>
+                      Old URL prefix
+                      <RequiredMark />
+                    </Field.Label>
                     <Field.Input
                       value={oldUrl}
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => { setOldUrl(e.target.value); setLog(null); setPreview(null); }}
+                      onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                        setOldUrl(e.target.value);
+                        setLog(null);
+                        setPreview(null);
+                      }}
                       placeholder="https://staging-cdn.example.com"
                       disabled={urlBusy}
                       required
                     />
-                    <Field.Hint />
                   </Field.Root>
-                  <Field.Root name="newUrlPrefix" hint="The new prefix that will replace the old one.">
-                    <Field.Label>New URL prefix<RequiredMark /></Field.Label>
+                  <Field.Root name="newUrlPrefix">
+                    <Field.Label>
+                      New URL prefix
+                      <RequiredMark />
+                    </Field.Label>
                     <Field.Input
                       value={newUrl}
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => { setNewUrl(e.target.value); setLog(null); setPreview(null); }}
+                      onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                        setNewUrl(e.target.value);
+                        setLog(null);
+                        setPreview(null);
+                      }}
                       placeholder="https://prod-cdn.example.com"
                       disabled={urlBusy}
                       required
                     />
-                    <Field.Hint />
                   </Field.Root>
                 </div>
 
                 {preview !== null && (
-                  <Box padding={4} background="neutral100" hasRadius borderColor="neutral150" borderStyle="solid" borderWidth="1px">
-                    <Typography variant="omega" textColor="neutral800" fontWeight="bold">
-                      {preview.matchCount} matching media record{preview.matchCount === 1 ? '' : 's'}
-                    </Typography>
-                    <Box paddingTop={1}>
-                      <Typography variant="pi" textColor="neutral600">
-                        Preview is ready. Verify the prefixes before applying.
-                      </Typography>
-                    </Box>
-                  </Box>
+                  <Typography variant="omega" fontWeight="bold">
+                    {preview.matchCount} matching media record
+                    {preview.matchCount === 1 ? '' : 's'}
+                  </Typography>
                 )}
 
                 <Flex gap={2}>
-                  <Button variant="secondary" onClick={() => void runPreview()} loading={urlBusy} disabled={!urlFormReady}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void runPreview()}
+                    loading={urlBusy}
+                    disabled={!urlFormReady}
+                  >
                     Preview matches
                   </Button>
-                  <Button onClick={() => void runReplace()} loading={urlBusy} disabled={!urlFormReady}>
+                  <Button
+                    onClick={() => void runReplace()}
+                    loading={urlBusy}
+                    disabled={!urlFormReady}
+                  >
                     Apply URL Replace
                   </Button>
                 </Flex>
 
                 {log && (
-                  <Alert title="Result" variant={logVariant} closeLabel="Dismiss" onClose={() => setLog(null)}>
+                  <Alert
+                    title="Result"
+                    variant={logVariant}
+                    closeLabel="Dismiss"
+                    onClose={() => setLog(null)}
+                  >
                     {log}
                   </Alert>
                 )}
@@ -1499,153 +1438,179 @@ const MigrationPanel = () => {
           <Box paddingTop={4}>
             <Box background="neutral0" padding={6} hasRadius shadow="filterShadow">
               <Flex direction="column" alignItems="stretch" gap={5}>
-                <Box>
-                  <Typography variant="delta" tag="h2">S3 Batch Copy</Typography>
-                  <Box paddingTop={1}>
-                    <Typography variant="omega" textColor="neutral600">
-                      Copy all objects from a source bucket to a destination bucket. Source credentials are required.
-                      Destination access keys are optional — leave both blank to reuse source credentials.
-                      Run <strong>Test Connection</strong> first; <strong>Start Copy</strong> is enabled only after a successful test.
-                    </Typography>
-                  </Box>
-                </Box>
-
-                <Divider />
+                <Typography variant="delta" tag="h2">
+                  S3 Batch Copy
+                </Typography>
 
                 {/* 2-column Source | Destination layout */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', alignItems: 'start' }}>
-
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '16px',
+                    alignItems: 'start',
+                  }}
+                >
                   {/* Source column */}
-                  <Box padding={5} background="neutral100" borderColor="neutral150" borderStyle="solid" borderWidth="1px" hasRadius>
-                    <Flex direction="column" alignItems="stretch" gap={4}>
-                      <Box>
-                        <Typography variant="delta" tag="h3">Source</Typography>
-                        <Box paddingTop={1}>
-                          <Typography variant="pi" textColor="neutral600">All source fields and credentials are required.</Typography>
-                        </Box>
-                      </Box>
-                      <Field.Root name="region" hint="AWS region where the source bucket lives.">
-                        <Field.Label>AWS Region<RequiredMark /></Field.Label>
+                  <Box>
+                    <Flex direction="column" alignItems="stretch" gap={3}>
+                      <Typography variant="delta" tag="h3">
+                        Source
+                      </Typography>
+                      <Field.Root name="region">
+                        <Field.Label>
+                          AWS Region
+                          <RequiredMark />
+                        </Field.Label>
                         <Field.Input
                           value={region}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setRegion(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setRegion(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="ap-south-1"
                           disabled={s3FieldsLocked}
                           required
                         />
-                        <Field.Hint />
                       </Field.Root>
-                      <Field.Root name="srcBucket" hint="Bucket you are copying from.">
-                        <Field.Label>Source Bucket<RequiredMark /></Field.Label>
+                      <Field.Root name="srcBucket">
+                        <Field.Label>
+                          Source Bucket
+                          <RequiredMark />
+                        </Field.Label>
                         <Field.Input
                           value={srcBucket}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setSrcBucket(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setSrcBucket(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="my-source-bucket"
                           disabled={s3FieldsLocked}
                           required
                         />
-                        <Field.Hint />
                       </Field.Root>
-                      <Field.Root name="srcPrefix" hint="Only keys starting with this prefix are listed. Leave empty to include the entire bucket.">
+                      <Field.Root name="srcPrefix">
                         <Field.Label>Key Prefix</Field.Label>
                         <Field.Input
                           value={srcPrefix}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setSrcPrefix(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setSrcPrefix(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="uploads/"
                           disabled={s3FieldsLocked}
                         />
-                        <Field.Hint />
                       </Field.Root>
-                      <Field.Root name="sourceAccessKeyId" hint="IAM user or key that can list and read objects in the source bucket.">
-                        <Field.Label>Access Key ID<RequiredMark /></Field.Label>
+                      <Field.Root name="sourceAccessKeyId">
+                        <Field.Label>
+                          Access Key ID
+                          <RequiredMark />
+                        </Field.Label>
                         <Field.Input
                           value={sourceAccessKeyId}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setSourceAccessKeyId(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setSourceAccessKeyId(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="AKIAIOSFODNN7EXAMPLE"
                           disabled={s3FieldsLocked}
                           autoComplete="off"
                           required
                         />
-                        <Field.Hint />
                       </Field.Root>
-                      <Field.Root name="sourceSecretAccessKey" hint="The secret that pairs with the access key ID above.">
-                        <Field.Label>Secret Access Key<RequiredMark /></Field.Label>
+                      <Field.Root name="sourceSecretAccessKey">
+                        <Field.Label>
+                          Secret Access Key
+                          <RequiredMark />
+                        </Field.Label>
                         <Field.Input
                           type="password"
                           value={sourceSecretAccessKey}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setSourceSecretAccessKey(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setSourceSecretAccessKey(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="Your source secret access key"
                           disabled={s3FieldsLocked}
                           autoComplete="off"
                           required
                         />
-                        <Field.Hint />
                       </Field.Root>
                     </Flex>
                   </Box>
 
                   {/* Destination column */}
-                  <Box padding={5} background="neutral100" borderColor="neutral150" borderStyle="solid" borderWidth="1px" hasRadius>
-                    <Flex direction="column" alignItems="stretch" gap={4}>
-                      <Box>
-                        <Typography variant="delta" tag="h3">Destination</Typography>
-                        <Box paddingTop={1}>
-                          <Typography variant="pi" textColor="neutral600">Bucket required. Leave credentials blank to reuse source keys.</Typography>
-                        </Box>
-                      </Box>
-                      <Field.Root name="dstBucket" hint="Bucket you are copying into.">
-                        <Field.Label>Destination Bucket<RequiredMark /></Field.Label>
+                  <Box>
+                    <Flex direction="column" alignItems="stretch" gap={3}>
+                      <Typography variant="delta" tag="h3">
+                        Destination
+                      </Typography>
+                      <Field.Root name="dstBucket">
+                        <Field.Label>
+                          Destination Bucket
+                          <RequiredMark />
+                        </Field.Label>
                         <Field.Input
                           value={dstBucket}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setDstBucket(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setDstBucket(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="my-dest-bucket"
                           disabled={s3FieldsLocked}
                           required
                         />
-                        <Field.Hint />
                       </Field.Root>
-                      <Field.Root name="destRegion" hint="Leave blank to use the same region as the source.">
+                      <Field.Root name="destRegion">
                         <Field.Label>AWS Region (optional)</Field.Label>
                         <Field.Input
                           value={destRegion}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setDestRegion(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setDestRegion(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="eu-west-1"
                           disabled={s3FieldsLocked}
                         />
-                        <Field.Hint />
                       </Field.Root>
-                      <Field.Root name="dstPrefix" hint="A trailing slash is added automatically — e.g. 'backup' copies into backup/filename.jpg.">
+                      <Field.Root name="dstPrefix">
                         <Field.Label>Key Prefix (optional)</Field.Label>
                         <Field.Input
                           value={dstPrefix}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setDstPrefix(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setDstPrefix(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="backup/"
                           disabled={s3FieldsLocked}
                         />
-                        <Field.Hint />
                       </Field.Root>
-                      <Field.Root name="destAccessKeyId" hint="Provide both destination keys, or leave both empty to reuse source keys.">
+                      <Field.Root name="destAccessKeyId">
                         <Field.Label>Access Key ID (optional)</Field.Label>
                         <Field.Input
                           value={destAccessKeyId}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setDestAccessKeyId(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setDestAccessKeyId(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="AKIAIOSFODNN7EXAMPLE"
                           disabled={s3FieldsLocked}
                           autoComplete="off"
                         />
-                        <Field.Hint />
                       </Field.Root>
-                      <Field.Root name="destSecretAccessKey" hint="The secret that pairs with the destination access key ID.">
+                      <Field.Root name="destSecretAccessKey">
                         <Field.Label>Secret Access Key (optional)</Field.Label>
                         <Field.Input
                           type="password"
                           value={destSecretAccessKey}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) => { setDestSecretAccessKey(e.target.value); invalidateS3Connection(); }}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            setDestSecretAccessKey(e.target.value);
+                            invalidateS3Connection();
+                          }}
                           placeholder="Your destination secret access key"
                           disabled={s3FieldsLocked}
                           autoComplete="off"
                         />
-                        <Field.Hint />
                       </Field.Root>
                     </Flex>
                   </Box>
@@ -1660,7 +1625,9 @@ const MigrationPanel = () => {
                   >
                     {s3ConnectionOk ? (
                       s3TestSuccessDetail ? (
-                        <Typography variant="omega" textColor="neutral600">{s3TestSuccessDetail}</Typography>
+                        <Typography variant="omega" textColor="neutral600">
+                          {s3TestSuccessDetail}
+                        </Typography>
                       ) : null
                     ) : (
                       s3TestMessage
@@ -1669,169 +1636,245 @@ const MigrationPanel = () => {
                 )}
 
                 {(s3ConnectionOk || s3CopyComplete) && s3SourceObjectCount !== null && (
-                  <Box padding={4} background="neutral100" hasRadius borderColor="neutral150" borderStyle="solid" borderWidth="1px">
-                    <Typography variant="omega" textColor="neutral800" fontWeight="bold">
-                      {s3SourceObjectCount.toLocaleString()} object{s3SourceObjectCount === 1 ? '' : 's'} in the source
-                      {srcPrefix.trim() ? ` (prefix "${srcPrefix.trim()}")` : ' (entire bucket)'} ready to copy.
+                  <Box>
+                    <Typography variant="omega" fontWeight="bold">
+                      {s3SourceObjectCount.toLocaleString()} object
+                      {s3SourceObjectCount === 1 ? '' : 's'} ready to copy
+                      {s3SourceCountTruncated ? ' (approximate)' : ''}
                     </Typography>
-                    {s3SourceCountTruncated && (
-                      <Box paddingTop={2}>
-                        <Typography variant="pi" textColor="warning600">
-                          Count hit the server safety limit; the true total may be higher.
-                        </Typography>
-                      </Box>
-                    )}
-                    <Divider marginTop={4} marginBottom={4} />
-                    <Typography variant="sigma" textColor="neutral700" fontWeight="bold" tag="h4">Copy progress</Typography>
                     <Box paddingTop={2} width="100%">
                       <ProgressBar value={s3CopyProgressPct} max={100} />
                     </Box>
-                    <Box paddingTop={2}>
+                    <Box paddingTop={1}>
                       <Typography variant="pi" textColor="neutral600">
                         {s3TotalForProgress === 0
-                          ? 'No objects to copy under this prefix.'
-                          : `${s3CopiedSoFar.toLocaleString()} / ${s3TotalForProgress.toLocaleString()} object${s3TotalForProgress === 1 ? '' : 's'} copied (${s3CopyProgressPct}%${s3SourceCountTruncated ? ', approximate total' : ''})`}
+                          ? 'No objects to copy.'
+                          : `${s3CopiedSoFar.toLocaleString()} / ${s3TotalForProgress.toLocaleString()} copied (${s3CopyProgressPct}%)`}
                       </Typography>
                     </Box>
                   </Box>
                 )}
 
                 <Flex gap={2} alignItems="center" wrap="wrap">
-                  <Button variant="secondary" onClick={() => void runS3TestConnection()} loading={s3TestBusy} disabled={!s3FormReady || urlBusy || s3CopyRunning}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void runS3TestConnection()}
+                    loading={s3TestBusy}
+                    disabled={!s3FormReady || urlBusy || s3CopyRunning}
+                  >
                     Test Connection
                   </Button>
                   {s3CopyRunning ? (
-                    <Button variant="danger" onClick={stopS3Copy}>Stop</Button>
+                    <Button variant="danger" onClick={stopS3Copy}>
+                      Stop
+                    </Button>
                   ) : (
                     <Button onClick={() => void startS3Copy()} disabled={copyDisabled}>
                       {cursor ? 'Resume Copy' : 'Start Copy'}
                     </Button>
                   )}
                   {s3CopyComplete && (
-                    <Button variant="secondary" onClick={() => { setS3CopyComplete(false); setS3CopiedSoFar(0); setCursor(undefined); setS3CopyReport([]); setCopyLog([]); setCopyLogsOpen(false); }}>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setS3CopyComplete(false);
+                        setS3CopiedSoFar(0);
+                        setCursor(undefined);
+                        setS3CopyReport([]);
+                        setCopyLog([]);
+                      }}
+                    >
                       New Copy
                     </Button>
                   )}
                   {s3CopyComplete && s3CopyReport.length > 0 && (
-                    <Button variant="secondary" onClick={downloadCsvReport}>Download Report (CSV)</Button>
-                  )}
-                  {s3CopyRunning && (
-                    <Typography variant="pi" textColor="neutral600">Copying in progress — batches run automatically. Click Stop to pause.</Typography>
+                    <Button variant="secondary" onClick={downloadCsvReport}>
+                      Download Report (CSV)
+                    </Button>
                   )}
                 </Flex>
 
                 {copyLog.length > 0 && (
-                  <Box background="neutral0" hasRadius borderColor="neutral150" borderStyle="solid" borderWidth="1px">
-                    <div
-                      onClick={() => setCopyLogsOpen((o) => !o)}
-                      style={{ cursor: 'pointer', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
-                    >
-                      <Typography variant="omega" fontWeight="bold" textColor="neutral700">
-                        Copy Logs ({s3CopyReport.length} copied)
-                      </Typography>
-                      <Typography variant="pi" textColor="neutral500">{copyLogsOpen ? '▲ Collapse' : '▼ Expand'}</Typography>
-                    </div>
-                    {copyLogsOpen && (
-                      <Box padding={3} background="neutral100" style={{ maxHeight: 240, overflowY: 'auto', fontFamily: 'monospace', fontSize: 13, lineHeight: 1.6, borderTop: '1px solid #dcdce4' }}>
-                        {copyLog.map((line, i) => (
-                          <div key={i}>{line}</div>
-                        ))}
-                      </Box>
-                    )}
+                  <Box
+                    padding={3}
+                    background="neutral100"
+                    hasRadius
+                    style={{
+                      maxHeight: 240,
+                      overflowY: 'auto',
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    {copyLog.map((line, i) => (
+                      <div key={i}>{line}</div>
+                    ))}
                   </Box>
                 )}
               </Flex>
             </Box>
 
             {/* Danger Zone accordion — scoped to S3 Batch Copy since it only affects S3 buckets */}
-            <Box marginTop={5} background="neutral0" hasRadius shadow="filterShadow" borderColor="danger200" borderStyle="solid" borderWidth="1px">
-              <div
-                onClick={() => setDelExpanded((x) => !x)}
-                style={{ cursor: 'pointer', padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
-              >
-                <Box>
-                  <Typography variant="delta" textColor="danger600">Danger Zone: Delete objects from bucket</Typography>
-                  <Box paddingTop={1}>
-                    <Typography variant="pi" textColor="neutral600">
-                      Permanently remove all objects under a given bucket prefix.{!delExpanded && ' Click to expand.'}
-                    </Typography>
-                  </Box>
-                </Box>
-                <Typography variant="pi" textColor="danger600" style={{ flexShrink: 0, marginLeft: 16 }}>
-                  {delExpanded ? '▲ Collapse' : '▼ Expand'}
-                </Typography>
-              </div>
+            <Box marginTop={5}>
+              <Button variant="tertiary" size="S" onClick={() => setDelExpanded((x) => !x)}>
+                {delExpanded ? 'Hide delete controls' : 'Delete objects from bucket'}
+              </Button>
 
               {delExpanded && (
-                <Box padding={6} paddingTop={0}>
-                  <Divider marginBottom={5} />
-                  <Flex direction="column" alignItems="stretch" gap={4}>
-                    <Typography variant="omega" textColor="neutral600">
-                      Permanently remove all objects under a given prefix. Use to clean up partially copied data before retrying.
-                      Requires <code>s3:ListBucket</code> + <code>s3:DeleteObject</code>. Credentials are cleared after completion.
-                    </Typography>
-
+                <Box paddingTop={4}>
+                  <Flex direction="column" alignItems="stretch" gap={3}>
                     <Flex gap={2} wrap="wrap">
-                      <Button variant="tertiary" size="S" onClick={prefillDeleteFromDest} disabled={delRunning}>
+                      <Button
+                        variant="tertiary"
+                        size="S"
+                        onClick={prefillDeleteFromDest}
+                        disabled={delRunning}
+                      >
                         Pre-fill from destination fields
                       </Button>
                       {(delLog.length > 0 || delTotalDeleted > 0) && (
-                        <Button variant="ghost" size="S" onClick={resetDelete} disabled={delRunning}>Reset log</Button>
+                        <Button
+                          variant="ghost"
+                          size="S"
+                          onClick={resetDelete}
+                          disabled={delRunning}
+                        >
+                          Reset log
+                        </Button>
                       )}
                     </Flex>
 
                     <div style={gridRow}>
-                      <Field.Root name="delRegion" hint="AWS region where the target bucket lives.">
-                        <Field.Label>AWS Region<RequiredMark /></Field.Label>
-                        <Field.Input value={delRegion} onChange={(e: ChangeEvent<HTMLInputElement>) => setDelRegion(e.target.value)} placeholder="ap-south-1" disabled={delRunning} required />
-                        <Field.Hint />
+                      <Field.Root name="delRegion">
+                        <Field.Label>
+                          AWS Region
+                          <RequiredMark />
+                        </Field.Label>
+                        <Field.Input
+                          value={delRegion}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                            setDelRegion(e.target.value)
+                          }
+                          placeholder="ap-south-1"
+                          disabled={delRunning}
+                          required
+                        />
                       </Field.Root>
-                      <Field.Root name="delBucket" hint="Name of the S3 bucket to delete objects from.">
-                        <Field.Label>Bucket<RequiredMark /></Field.Label>
-                        <Field.Input value={delBucket} onChange={(e: ChangeEvent<HTMLInputElement>) => setDelBucket(e.target.value)} placeholder="my-media-bucket" disabled={delRunning} required />
-                        <Field.Hint />
+                      <Field.Root name="delBucket">
+                        <Field.Label>
+                          Bucket
+                          <RequiredMark />
+                        </Field.Label>
+                        <Field.Input
+                          value={delBucket}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                            setDelBucket(e.target.value)
+                          }
+                          placeholder="my-media-bucket"
+                          disabled={delRunning}
+                          required
+                        />
                       </Field.Root>
                     </div>
 
-                    <Field.Root name="delPrefix" hint="Only objects whose key starts with this prefix are deleted. Leave empty to delete the entire bucket (use with extreme caution).">
+                    <Field.Root name="delPrefix">
                       <Field.Label>Key Prefix (optional)</Field.Label>
-                      <Field.Input value={delPrefix} onChange={(e: ChangeEvent<HTMLInputElement>) => setDelPrefix(e.target.value)} placeholder="backup/ or migration-archive/" disabled={delRunning} />
-                      <Field.Hint />
+                      <Field.Input
+                        value={delPrefix}
+                        onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                          setDelPrefix(e.target.value)
+                        }
+                        placeholder="backup/ or migration-archive/"
+                        disabled={delRunning}
+                      />
                     </Field.Root>
 
                     <div style={gridRow}>
-                      <Field.Root name="delAccessKeyId" hint="IAM identity that has s3:ListBucket + s3:DeleteObject on the target bucket.">
-                        <Field.Label>Access Key ID<RequiredMark /></Field.Label>
-                        <Field.Input value={delAccessKeyId} onChange={(e: ChangeEvent<HTMLInputElement>) => setDelAccessKeyId(e.target.value)} placeholder="AKIAIOSFODNN7EXAMPLE" disabled={delRunning} autoComplete="off" required />
-                        <Field.Hint />
+                      <Field.Root name="delAccessKeyId">
+                        <Field.Label>
+                          Access Key ID
+                          <RequiredMark />
+                        </Field.Label>
+                        <Field.Input
+                          value={delAccessKeyId}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                            setDelAccessKeyId(e.target.value)
+                          }
+                          placeholder="AKIAIOSFODNN7EXAMPLE"
+                          disabled={delRunning}
+                          autoComplete="off"
+                          required
+                        />
                       </Field.Root>
-                      <Field.Root name="delSecretAccessKey" hint="The secret that pairs with the access key ID above.">
-                        <Field.Label>Secret Access Key<RequiredMark /></Field.Label>
-                        <Field.Input type="password" value={delSecretAccessKey} onChange={(e: ChangeEvent<HTMLInputElement>) => setDelSecretAccessKey(e.target.value)} placeholder="Your secret access key" disabled={delRunning} autoComplete="off" required />
-                        <Field.Hint />
+                      <Field.Root name="delSecretAccessKey">
+                        <Field.Label>
+                          Secret Access Key
+                          <RequiredMark />
+                        </Field.Label>
+                        <Field.Input
+                          type="password"
+                          value={delSecretAccessKey}
+                          onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                            setDelSecretAccessKey(e.target.value)
+                          }
+                          placeholder="Your secret access key"
+                          disabled={delRunning}
+                          autoComplete="off"
+                          required
+                        />
                       </Field.Root>
                     </div>
 
                     {delTotalDeleted > 0 && (
                       <Typography variant="omega" textColor="danger600">
-                        {delTotalDeleted.toLocaleString()} object{delTotalDeleted === 1 ? '' : 's'} deleted so far{delComplete ? ' (complete)' : ' (in progress)'}
+                        {delTotalDeleted.toLocaleString()} deleted{delComplete ? ' (complete)' : ''}
                       </Typography>
                     )}
 
                     <Flex gap={2} alignItems="center">
                       {delRunning ? (
-                        <Button variant="danger" onClick={stopDelete}>Stop</Button>
+                        <Button variant="danger" onClick={stopDelete}>
+                          Stop
+                        </Button>
                       ) : (
-                        <Button variant="danger" onClick={() => void startDelete()} disabled={!delRegion.trim() || !delBucket.trim() || !delAccessKeyId.trim() || !delSecretAccessKey.trim() || delComplete}>
+                        <Button
+                          variant="danger"
+                          onClick={() => void startDelete()}
+                          disabled={
+                            !delRegion.trim() ||
+                            !delBucket.trim() ||
+                            !delAccessKeyId.trim() ||
+                            !delSecretAccessKey.trim() ||
+                            delComplete
+                          }
+                        >
                           {delCursor ? 'Resume Delete' : 'Delete Objects'}
                         </Button>
                       )}
-                      {delComplete && <Button variant="secondary" onClick={resetDelete}>Reset</Button>}
+                      {delComplete && (
+                        <Button variant="secondary" onClick={resetDelete}>
+                          Reset
+                        </Button>
+                      )}
                     </Flex>
 
                     {delLog.length > 0 && (
-                      <Box padding={3} background="neutral100" hasRadius style={{ maxHeight: 200, overflowY: 'auto', fontFamily: 'monospace', fontSize: 13, lineHeight: 1.6 }}>
-                        {delLog.map((line, i) => <div key={i}>{line}</div>)}
+                      <Box
+                        padding={3}
+                        background="neutral100"
+                        hasRadius
+                        style={{
+                          maxHeight: 200,
+                          overflowY: 'auto',
+                          fontFamily: 'monospace',
+                          fontSize: 13,
+                          lineHeight: 1.6,
+                        }}
+                      >
+                        {delLog.map((line, i) => (
+                          <div key={i}>{line}</div>
+                        ))}
                       </Box>
                     )}
                   </Flex>
@@ -1969,7 +2012,11 @@ const ConversionPanel = () => {
     setFileStatus(file.id, { status: 'converting' });
     try {
       const losslessMimes = losslessForPng ? ['image/png'] : [];
-      const r = await postConversionBatch({ fileIds: [file.id], quality: effectiveQuality, losslessMimes });
+      const r = await postConversionBatch({
+        fileIds: [file.id],
+        quality: effectiveQuality,
+        losslessMimes,
+      });
       if (r.converted > 0) {
         setFileStatus(file.id, { status: 'done', originalKB: file.size, newKB: r.newKB });
         void loadStats();
@@ -1987,11 +2034,19 @@ const ConversionPanel = () => {
     if (toConvert === 0) {
       setMsgVariant('success');
       setMsgTitle(null);
-      setMsg(searchQuery || mimeFilter ? 'No files match the current filters.' : 'All images are already in WebP format.');
+      setMsg(
+        searchQuery || mimeFilter
+          ? 'No files match the current filters.'
+          : 'All images are already in WebP format.'
+      );
       return;
     }
-    const filterDesc = [searchQuery && `name contains "${searchQuery}"`, mimeFilter && `type: ${mimeFilter}`]
-      .filter(Boolean).join(', ');
+    const filterDesc = [
+      searchQuery && `name contains "${searchQuery}"`,
+      mimeFilter && `type: ${mimeFilter}`,
+    ]
+      .filter(Boolean)
+      .join(', ');
     if (
       !window.confirm(
         `This will convert ${toConvert.toLocaleString()} non-WebP image${toConvert === 1 ? '' : 's'}${filterDesc ? ` (${filterDesc})` : ''} to WebP and replace the original files in storage. Make sure you have a backup. Continue?`
@@ -2020,7 +2075,12 @@ const ConversionPanel = () => {
       const allIds: number[] = [];
       let idPage = 1;
       while (allIds.length < ID_COLLECT_LIMIT) {
-        const r = await getConversionFiles(idPage, ID_COLLECT_PAGE_SIZE, searchQuery || undefined, mimeFilter || undefined);
+        const r = await getConversionFiles(
+          idPage,
+          ID_COLLECT_PAGE_SIZE,
+          searchQuery || undefined,
+          mimeFilter || undefined
+        );
         for (const f of r.files) allIds.push(f.id);
         if (idPage >= r.pageCount || r.files.length === 0) break;
         idPage++;
@@ -2033,7 +2093,11 @@ const ConversionPanel = () => {
       for (let i = 0; i < allIds.length; i += BATCH_SIZE) {
         if (bulkStopRef.current) break;
         const batch = allIds.slice(i, i + BATCH_SIZE);
-        const r = await postConversionBatch({ fileIds: batch, quality: effectiveQuality, losslessMimes });
+        const r = await postConversionBatch({
+          fileIds: batch,
+          quality: effectiveQuality,
+          losslessMimes,
+        });
         localConverted += r.converted;
         localFailed += r.failed;
         localSavedKB += r.savedKB;
@@ -2054,21 +2118,29 @@ const ConversionPanel = () => {
         setMsgVariant('warning');
         setMsgTitle('Stopped');
         const failedSuffix = localFailed > 0 ? ` ${localFailed} failed.` : '';
-        setMsg(`Converted ${localConverted.toLocaleString()} file(s) before stopping.${failedSuffix}${savingsSuffix} Run Convert All again to resume.`);
+        setMsg(
+          `Converted ${localConverted.toLocaleString()} file(s) before stopping.${failedSuffix}${savingsSuffix} Run Convert All again to resume.`
+        );
       } else {
         setBulkDone(true);
         if (localConverted === 0 && localFailed > 0) {
           setMsgVariant('danger');
           setMsgTitle('Conversion failed');
-          setMsg(`${localFailed} file${localFailed === 1 ? '' : 's'} failed to convert. Hover the X Error tag on each row to see why.`);
+          setMsg(
+            `${localFailed} file${localFailed === 1 ? '' : 's'} failed to convert. Hover the X Error tag on each row to see why.`
+          );
         } else if (localFailed > 0) {
           setMsgVariant('warning');
           setMsgTitle('Completed with errors');
-          setMsg(`${localConverted.toLocaleString()} file${localConverted === 1 ? '' : 's'} converted, ${localFailed} failed. Hover the X Error tag on each row to see why.${savingsSuffix}`);
+          setMsg(
+            `${localConverted.toLocaleString()} file${localConverted === 1 ? '' : 's'} converted, ${localFailed} failed. Hover the X Error tag on each row to see why.${savingsSuffix}`
+          );
         } else {
           setMsgVariant('success');
           setMsgTitle('Done');
-          setMsg(`${localConverted.toLocaleString()} file${localConverted === 1 ? '' : 's'} converted to WebP.${savingsSuffix}`);
+          setMsg(
+            `${localConverted.toLocaleString()} file${localConverted === 1 ? '' : 's'} converted to WebP.${savingsSuffix}`
+          );
         }
       }
       void loadStats();
@@ -2094,18 +2166,15 @@ const ConversionPanel = () => {
       <Flex direction="column" alignItems="stretch" gap={5}>
         {/* Header + primary actions */}
         <Flex justifyContent="space-between" alignItems="center" wrap="wrap" gap={3}>
-          <Box>
-            <Typography variant="delta" tag="h2">Convert existing images</Typography>
-            <Box paddingTop={1}>
-              <Typography variant="pi" textColor="neutral600">
-                Convert non-WebP images in your library to WebP in place.
-              </Typography>
-            </Box>
-          </Box>
+          <Typography variant="delta" tag="h2">
+            Convert existing images
+          </Typography>
 
           <Flex gap={2} alignItems="center" wrap="wrap">
             {bulkRunning ? (
-              <Button variant="danger" onClick={stopBulk}>Stop</Button>
+              <Button variant="danger" onClick={stopBulk}>
+                Stop
+              </Button>
             ) : (
               <Button
                 onClick={() => void startBulkConvert()}
@@ -2116,7 +2185,10 @@ const ConversionPanel = () => {
             )}
             <Button
               variant="secondary"
-              onClick={() => { void loadStats(); void loadFiles(filesPage, searchQuery, mimeFilter); }}
+              onClick={() => {
+                void loadStats();
+                void loadFiles(filesPage, searchQuery, mimeFilter);
+              }}
               disabled={bulkRunning || statsLoading}
             >
               Refresh
@@ -2124,41 +2196,16 @@ const ConversionPanel = () => {
           </Flex>
         </Flex>
 
-        {/* Compact stats row */}
         {statsLoading ? (
-          <Typography variant="pi" textColor="neutral500">Loading stats…</Typography>
+          <Typography variant="pi" textColor="neutral500">
+            Loading…
+          </Typography>
         ) : stats ? (
-          <Grid.Root gap={4}>
-            <Grid.Item col={4} s={12} xs={12} direction="column" alignItems="stretch">
-              <Box padding={3} background="neutral100" hasRadius>
-                <Typography variant="sigma" textColor="neutral500">Total media</Typography>
-                <Typography variant="beta" tag="p">{stats.total.toLocaleString()}</Typography>
-              </Box>
-            </Grid.Item>
-            <Grid.Item col={4} s={12} xs={12} direction="column" alignItems="stretch">
-              <Box padding={3} background="neutral100" hasRadius>
-                <Typography variant="sigma" textColor="neutral500">Already WebP</Typography>
-                <Typography variant="beta" tag="p" textColor="success600">
-                  {stats.alreadyWebP.toLocaleString()}
-                </Typography>
-              </Box>
-            </Grid.Item>
-            <Grid.Item col={4} s={12} xs={12} direction="column" alignItems="stretch">
-              <Box padding={3} background="neutral100" hasRadius>
-                <Typography variant="sigma" textColor="neutral500">Need conversion</Typography>
-                <Typography
-                  variant="beta"
-                  tag="p"
-                  textColor={stats.needsConversion > 0 ? 'warning600' : 'success600'}
-                >
-                  {stats.needsConversion.toLocaleString()}
-                </Typography>
-              </Box>
-            </Grid.Item>
-          </Grid.Root>
+          <Typography variant="omega" textColor="neutral700">
+            Total {stats.total.toLocaleString()} · WebP {stats.alreadyWebP.toLocaleString()} · To
+            convert {stats.needsConversion.toLocaleString()}
+          </Typography>
         ) : null}
-
-        {/* Inline options */}
         <Flex gap={5} alignItems="center" wrap="wrap">
           <Checkbox
             checked={useCustomQuality}
@@ -2196,17 +2243,12 @@ const ConversionPanel = () => {
 
         {/* Progress & Alerts */}
         {(bulkRunning || bulkDone) && bulkTotal > 0 && (
-          <Box padding={4} background="neutral100" hasRadius borderColor="neutral150" borderStyle="solid" borderWidth="1px">
-            <Flex justifyContent="space-between" alignItems="baseline" wrap="wrap" gap={2}>
-              <Typography variant="omega" fontWeight="bold" textColor="neutral800">
-                {bulkConverted.toLocaleString()} / {bulkTotal.toLocaleString()} converted ({bulkProgressPct}%)
-              </Typography>
-              {bulkSavedKB > 0 && (
-                <Typography variant="pi" fontWeight="semiBold" textColor="success600">
-                  {savingsSummary(bulkSavedKB, bulkOriginalKB)}
-                </Typography>
-              )}
-            </Flex>
+          <Box>
+            <Typography variant="omega" fontWeight="bold">
+              {bulkConverted.toLocaleString()} / {bulkTotal.toLocaleString()} converted (
+              {bulkProgressPct}%)
+              {bulkSavedKB > 0 ? ` · ${savingsSummary(bulkSavedKB, bulkOriginalKB)}` : ''}
+            </Typography>
             <Box paddingTop={2} width="100%">
               <ProgressBar value={bulkProgressPct} max={100} />
             </Box>
@@ -2215,10 +2257,16 @@ const ConversionPanel = () => {
 
         {msg && (
           <Alert
-            title={msgTitle ?? (msgVariant === 'success' ? 'Done' : msgVariant === 'warning' ? 'Stopped' : 'Error')}
+            title={
+              msgTitle ??
+              (msgVariant === 'success' ? 'Done' : msgVariant === 'warning' ? 'Stopped' : 'Error')
+            }
             variant={msgVariant}
             closeLabel="Dismiss"
-            onClose={() => { setMsg(null); setMsgTitle(null); }}
+            onClose={() => {
+              setMsg(null);
+              setMsgTitle(null);
+            }}
           >
             {msg}
           </Alert>
@@ -2227,109 +2275,105 @@ const ConversionPanel = () => {
         <Divider />
 
         <Flex justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
-          <Box>
-            <Typography variant="omega" fontWeight="bold">Files to convert</Typography>
-            {!filesLoading && (
-              <Box paddingTop={1}>
-                <Typography variant="pi" textColor="neutral500">
-                  {filesTotal > 0
-                    ? `${filesTotal.toLocaleString()} non-WebP image${filesTotal === 1 ? '' : 's'}${searchQuery || mimeFilter ? ' (filtered)' : ''} · page ${filesPage} of ${filesPageCount}`
-                    : (searchQuery || mimeFilter ? 'No files match the current filters.' : 'No non-WebP images found.')}
-                </Typography>
-                </Box>
-              )}
-            </Box>
-            <Flex gap={2}>
-              <Button
-                size="S"
-                variant="ghost"
-                disabled={filesPage <= 1 || filesLoading || bulkRunning}
-                onClick={() => { const p = filesPage - 1; setFilesPage(p); void loadFiles(p, searchQuery, mimeFilter); }}
-              >
-                ← Prev
-              </Button>
-              <Button
-                size="S"
-                variant="ghost"
-                disabled={filesPage >= filesPageCount || filesLoading || bulkRunning}
-                onClick={() => { const p = filesPage + 1; setFilesPage(p); void loadFiles(p, searchQuery, mimeFilter); }}
-              >
-                Next →
-              </Button>
-            </Flex>
+          <Typography variant="omega" fontWeight="bold">
+            {!filesLoading && filesTotal > 0
+              ? `${filesTotal.toLocaleString()} file${filesTotal === 1 ? '' : 's'} · ${filesPage}/${filesPageCount}`
+              : 'Files'}
+          </Typography>
+          <Flex gap={2}>
+            <Button
+              size="S"
+              variant="ghost"
+              disabled={filesPage <= 1 || filesLoading || bulkRunning}
+              onClick={() => {
+                const p = filesPage - 1;
+                setFilesPage(p);
+                void loadFiles(p, searchQuery, mimeFilter);
+              }}
+            >
+              ← Prev
+            </Button>
+            <Button
+              size="S"
+              variant="ghost"
+              disabled={filesPage >= filesPageCount || filesLoading || bulkRunning}
+              onClick={() => {
+                const p = filesPage + 1;
+                setFilesPage(p);
+                void loadFiles(p, searchQuery, mimeFilter);
+              }}
+            >
+              Next →
+            </Button>
           </Flex>
+        </Flex>
 
-          {/* Filter row */}
-          <Flex gap={3} alignItems="flex-end" wrap="wrap">
-            <Box style={{ flex: '1 1 200px', minWidth: 150 }}>
-              <Field.Root name="fileSearch">
-                <Field.Label>Search by name</Field.Label>
-                <Field.Input
-                  value={searchQuery}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => handleSearchChange(e.target.value)}
-                  placeholder="e.g. photo, banner…"
-                  disabled={bulkRunning}
-                />
-              </Field.Root>
-            </Box>
-            <Box style={{ minWidth: 150 }}>
-              <Field.Root name="mimeFilter">
-                <Field.Label>File type</Field.Label>
-                <SingleSelect
-                  value={mimeFilter || 'all'}
-                  onChange={(v: string | number) => handleMimeChange(v === 'all' ? '' : String(v))}
-                  disabled={bulkRunning}
-                >
-                  <SingleSelectOption value="all">All types</SingleSelectOption>
-                  <SingleSelectOption value="image/jpeg">JPEG</SingleSelectOption>
-                  <SingleSelectOption value="image/png">PNG</SingleSelectOption>
-                  <SingleSelectOption value="image/gif">GIF</SingleSelectOption>
-                  <SingleSelectOption value="image/bmp">BMP</SingleSelectOption>
-                  <SingleSelectOption value="image/tiff">TIFF</SingleSelectOption>
-                  <SingleSelectOption value="image/heic">HEIC</SingleSelectOption>
-                </SingleSelect>
-              </Field.Root>
-            </Box>
-            {(searchQuery || mimeFilter) && (
-              <Button size="S" variant="ghost" onClick={clearFilters} disabled={bulkRunning}>
-                Clear filters
-              </Button>
-            )}
-          </Flex>
+        {/* Filter row */}
+        <Flex gap={3} alignItems="flex-end" wrap="wrap">
+          <Box style={{ flex: '1 1 200px', minWidth: 150 }}>
+            <Field.Root name="fileSearch">
+              <Field.Label>Search</Field.Label>
+              <Field.Input
+                value={searchQuery}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => handleSearchChange(e.target.value)}
+                placeholder="Name…"
+                disabled={bulkRunning}
+              />
+            </Field.Root>
+          </Box>
+          <Box style={{ minWidth: 150 }}>
+            <Field.Root name="mimeFilter">
+              <Field.Label>File type</Field.Label>
+              <SingleSelect
+                value={mimeFilter || 'all'}
+                onChange={(v: string | number) => handleMimeChange(v === 'all' ? '' : String(v))}
+                disabled={bulkRunning}
+              >
+                <SingleSelectOption value="all">All types</SingleSelectOption>
+                <SingleSelectOption value="image/jpeg">JPEG</SingleSelectOption>
+                <SingleSelectOption value="image/png">PNG</SingleSelectOption>
+                <SingleSelectOption value="image/gif">GIF</SingleSelectOption>
+                <SingleSelectOption value="image/bmp">BMP</SingleSelectOption>
+                <SingleSelectOption value="image/tiff">TIFF</SingleSelectOption>
+                <SingleSelectOption value="image/heic">HEIC</SingleSelectOption>
+              </SingleSelect>
+            </Field.Root>
+          </Box>
+          {(searchQuery || mimeFilter) && (
+            <Button size="S" variant="ghost" onClick={clearFilters} disabled={bulkRunning}>
+              Clear filters
+            </Button>
+          )}
+        </Flex>
 
-          <Divider />
+        <Divider />
 
-          {files.length === 0 && filesLoading ? (
-            <Typography variant="omega" textColor="neutral500">Loading…</Typography>
-          ) : files.length === 0 ? (
-            <Box padding={4} background="neutral100" hasRadius>
-              <Typography variant="omega" textColor="neutral600">
-                {searchQuery || mimeFilter
-                  ? 'No files match the current filters.'
-                  : 'No non-WebP images found.'}
-              </Typography>
-            </Box>
-          ) : (
-            <div style={{ opacity: filesLoading ? 0.45 : 1, transition: 'opacity 0.15s ease', pointerEvents: filesLoading ? 'none' : 'auto' }}>
+        {files.length === 0 && filesLoading ? (
+          <Typography variant="omega" textColor="neutral500">
+            Loading…
+          </Typography>
+        ) : files.length === 0 ? (
+          <Typography variant="omega" textColor="neutral600">
+            {searchQuery || mimeFilter ? 'No matches.' : 'No non-WebP images.'}
+          </Typography>
+        ) : (
+          <div
+            style={{
+              opacity: filesLoading ? 0.45 : 1,
+              transition: 'opacity 0.15s ease',
+              pointerEvents: filesLoading ? 'none' : 'auto',
+            }}
+          >
             <Flex direction="column" alignItems="stretch" gap={2}>
               {files.map((file) => {
                 const fileStatus = fileStatuses.get(file.id);
                 const isConverting = fileStatus?.status === 'converting';
                 const isDone = fileStatus?.status === 'done';
                 const isError = fileStatus?.status === 'error';
-                const thumbUrl =
-                  (file.formats as any)?.thumbnail?.url ?? file.url;
+                const thumbUrl = (file.formats as any)?.thumbnail?.url ?? file.url;
 
                 return (
-                  <Box
-                    key={file.id}
-                    padding={3}
-                    background="neutral100"
-                    hasRadius
-                    borderColor={isDone ? 'success200' : isError ? 'danger200' : 'neutral200'}
-                    borderStyle="solid"
-                    borderWidth="1px"
-                  >
+                  <Box key={file.id} padding={3} background="neutral100" hasRadius>
                     <Flex alignItems="center" gap={3}>
                       {/* Thumbnail */}
                       <Box
@@ -2345,7 +2389,12 @@ const ConversionPanel = () => {
                         <img
                           src={thumbUrl}
                           alt=""
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'cover',
+                            display: 'block',
+                          }}
                           onError={(e) => {
                             (e.target as HTMLImageElement).style.display = 'none';
                           }}
@@ -2405,8 +2454,8 @@ const ConversionPanel = () => {
                 );
               })}
             </Flex>
-            </div>
-          )}
+          </div>
+        )}
       </Flex>
     </Box>
   );
@@ -2423,10 +2472,7 @@ const HomePage = () => {
 
   return (
     <Layouts.Root>
-      <Layouts.Header
-        title="Media Optimizer"
-        subtitle="Configure WebP encoding for uploads and run operator-controlled migration helpers."
-      />
+      <Layouts.Header title="Media Optimizer" />
       <Layouts.Content>
         <Tabs.Root variant="simple" value={tab} onValueChange={(v: string) => setTab(v as TabKey)}>
           <Tabs.List aria-label="Plugin sections">

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Field, Grid, TextInput, Typography } from '@strapi/design-system';
+import { Field, Grid, TextInput } from '@strapi/design-system';
 import { useIntl } from 'react-intl';
 import { getTranslationKey, type OptimizationSettings } from '../pluginId';
 
@@ -55,15 +55,6 @@ export const OptimizationResizeFields = ({
 
   return (
     <>
-      <Grid.Item col={12} direction="column" alignItems="stretch">
-        <Typography variant="pi" fontWeight="bold" textColor="neutral800">
-          {formatMessage({
-            id: getTranslationKey('settings.resize.title'),
-            defaultMessage: 'Output dimensions',
-          })}
-        </Typography>
-      </Grid.Item>
-
       <Grid.Item col={6} xs={12} direction="column" alignItems="stretch">
         <Field.Root name={`${namePrefix}maxWidth`}>
           <Field.Label>
@@ -94,20 +85,12 @@ export const OptimizationResizeFields = ({
             type="number"
             min={1}
             value={value.maxHeight}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleHeightChange(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              handleHeightChange(e.target.value)
+            }
             disabled={disabled}
           />
         </Field.Root>
-      </Grid.Item>
-
-      <Grid.Item col={12} direction="column" alignItems="stretch">
-        <Typography variant="pi" textColor="neutral600">
-          {formatMessage({
-            id: getTranslationKey('settings.resize.hint'),
-            defaultMessage:
-              'Defaults to the original image size. Change either value to resize; the other updates to keep aspect ratio.',
-          })}
-        </Typography>
       </Grid.Item>
     </>
   );

@@ -1,5 +1,4 @@
-import { Box, Flex, Typography } from '@strapi/design-system';
-import { Sparkle } from '@strapi/icons';
+import { Typography } from '@strapi/design-system';
 import { useIntl } from 'react-intl';
 import {
   getTranslationKey,
@@ -40,22 +39,13 @@ export const AssetOptimizationLabel = ({ preference }: AssetOptimizationLabelPro
   }
 
   return (
-    <Box paddingTop={2} data-optimizer-mode-label="true">
-      <Flex
-        alignItems="center"
-        gap={2}
-        paddingTop={2}
-        paddingBottom={2}
-        paddingLeft={3}
-        paddingRight={3}
-        hasRadius
-        background="neutral150"
-      >
-        <Sparkle width="12px" height="12px" fill="currentColor" />
-        <Typography variant="pi" fontWeight="semiBold" textColor="primary600">
-          {label}
-        </Typography>
-      </Flex>
-    </Box>
+    <Typography
+      variant="pi"
+      fontWeight="semiBold"
+      textColor="primary600"
+      data-optimizer-mode-label="true"
+    >
+      {label}
+    </Typography>
   );
 };

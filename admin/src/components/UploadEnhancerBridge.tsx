@@ -18,11 +18,7 @@ import { useIntl } from 'react-intl';
 import { AssetOptimizationLabel } from './AssetOptimizationLabel';
 import { OptimizationChoicePicker } from './OptimizationChoicePicker';
 import { OptimizationCustomForm } from './OptimizationCustomForm';
-import {
-  getTranslationKey,
-  type OptimizationChoice,
-  type OptimizationMode,
-} from '../pluginId';
+import { getTranslationKey, type OptimizationChoice, type OptimizationMode } from '../pluginId';
 import { getQualityFieldsForMode } from '../utils/optimizationFields';
 import {
   cancelStagedUpload,
@@ -105,7 +101,13 @@ const StagedCardControls = ({ entry }: { entry: StagedUploadFile }) => {
 
   return (
     <Flex direction="column" alignItems="stretch" gap={2} paddingTop={1}>
-      <Flex background="neutral100" padding={1} hasRadius gap={1} style={{ width: '100%', minWidth: 0 }}>
+      <Flex
+        background="neutral100"
+        padding={1}
+        hasRadius
+        gap={1}
+        style={{ width: '100%', minWidth: 0 }}
+      >
         {(['global', 'original', 'custom'] as OptimizationChoice[]).map((choice) => {
           const active = pref.choice === choice;
           const label =
@@ -127,12 +129,6 @@ const StagedCardControls = ({ entry }: { entry: StagedUploadFile }) => {
       {pref.choice === 'global' && (
         <Typography variant="pi" textColor="neutral600">
           {globalSummary}
-        </Typography>
-      )}
-
-      {pref.choice === 'original' && (
-        <Typography variant="pi" textColor="neutral500">
-          Uploaded unchanged
         </Typography>
       )}
 
@@ -276,16 +272,10 @@ export const UploadEnhancerBridge = () => {
               <Modal.Title>
                 {formatMessage({ id: getTranslationKey('upload.modal.title') })}
               </Modal.Title>
-              <Typography variant="pi" textColor="neutral600">
-                {stagedFiles.length} {stagedFiles.length === 1 ? 'file' : 'files'} ready to upload
-              </Typography>
             </Flex>
 
             {stagedImageCount > 1 && (
               <Flex alignItems="center" gap={1}>
-                <Typography variant="pi" textColor="neutral600">
-                  Apply all:
-                </Typography>
                 <Button size="S" variant="secondary" onClick={() => setAllStagedChoice('global')}>
                   Global
                 </Button>
@@ -352,7 +342,13 @@ export const UploadEnhancerBridge = () => {
                   </Box>
 
                   <Flex direction="column" alignItems="stretch" gap={1} padding={3} flex={1}>
-                    <Typography variant="omega" fontWeight="semiBold" textColor="neutral800" ellipsis title={entry.file.name}>
+                    <Typography
+                      variant="omega"
+                      fontWeight="semiBold"
+                      textColor="neutral800"
+                      ellipsis
+                      title={entry.file.name}
+                    >
                       {entry.file.name}
                     </Typography>
                     <Typography variant="pi" textColor="neutral500">
@@ -451,16 +447,15 @@ export const UploadEnhancerBridge = () => {
                   {editingCard.assetName}
                 </Typography>
               )}
-              <OptimizationChoicePicker
-                value={draftPreference.choice}
-                onChange={setDraftChoice}
-              />
+              <OptimizationChoicePicker value={draftPreference.choice} onChange={setDraftChoice} />
               {draftPreference.choice === 'custom' && (
                 <Box background="neutral100" padding={5} hasRadius>
                   <OptimizationCustomForm
                     value={
                       draftPreference.custom ??
-                      (editingAssetId ? createCustomForAsset(editingAssetId) : createCustomFromGlobal())
+                      (editingAssetId
+                        ? createCustomForAsset(editingAssetId)
+                        : createCustomFromGlobal())
                     }
                     onChange={setDraftCustom}
                     assetName={editingCard?.assetName}

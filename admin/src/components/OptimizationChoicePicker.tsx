@@ -1,10 +1,4 @@
-import {
-  Box,
-  Field,
-  Flex,
-  Radio,
-  Typography,
-} from '@strapi/design-system';
+import { Field, Radio } from '@strapi/design-system';
 import { useIntl } from 'react-intl';
 import { getTranslationKey, type OptimizationChoice } from '../pluginId';
 
@@ -30,35 +24,11 @@ export const OptimizationChoicePicker = ({
         onValueChange={(nextValue: string) => onChange(nextValue as OptimizationChoice)}
         disabled={disabled}
       >
-        <Flex direction="column" gap={3} alignItems="stretch">
-          {CHOICES.map((choice) => {
-            const selected = value === choice;
-
-            return (
-              <Box
-                key={choice}
-                padding={4}
-                hasRadius
-                background={selected ? 'primary100' : 'neutral100'}
-                onClick={() => {
-                  if (!disabled) {
-                    onChange(choice);
-                  }
-                }}
-                style={{ cursor: disabled ? 'not-allowed' : 'pointer' }}
-              >
-                <Radio.Item value={choice} id={`optimizer-choice-${choice}`}>
-                  {formatMessage({ id: getTranslationKey(`choice.${choice}`) })}
-                </Radio.Item>
-                <Box paddingLeft={6} paddingTop={1} style={{ pointerEvents: 'none' }}>
-                  <Typography variant="pi" textColor="neutral600">
-                    {formatMessage({ id: getTranslationKey(`choice.${choice}.description`) })}
-                  </Typography>
-                </Box>
-              </Box>
-            );
-          })}
-        </Flex>
+        {CHOICES.map((choice) => (
+          <Radio.Item key={choice} value={choice} id={`optimizer-choice-${choice}`}>
+            {formatMessage({ id: getTranslationKey(`choice.${choice}`) })}
+          </Radio.Item>
+        ))}
       </Radio.Group>
     </Field.Root>
   );
