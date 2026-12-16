@@ -24,7 +24,12 @@ async function downloadBuffer(url: string, publicDir: string): Promise<Buffer> {
     return Buffer.from(await resp.arrayBuffer());
   }
   const rel = url.startsWith('/') ? url.slice(1) : url;
-  return fs.promises.readFile(path.join(publicDir, rel));
+  const baseDir = path.resolve(publicDir);
+  const targetPath = path.resolve(baseDir, rel);
+  if (!targetPath.startsWith(baseDir + path.sep)) {
+    throw new Error('Invalid local file path');
+  }
+  return fs.promises.readFile(targetPath);
 }
 
 async function toWebPBuffer(
@@ -34,7 +39,9 @@ async function toWebPBuffer(
   lossless = false
 ): Promise<Buffer> {
   const pipeline = getSharp(strapi)(buffer, { failOn: 'error', animated: true }).rotate();
-  return lossless ? pipeline.webp({ lossless: true }).toBuffer() : pipeline.webp({ quality }).toBuffer();
+  return lossless
+    ? pipeline.webp({ lossless: true }).toBuffer()
+    : pipeline.webp({ quality }).toBuffer();
 }
 
 function swapToWebpName(name: string): string {
@@ -58,7 +65,12 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
       const [totalRes, webpRes, needRes] = await Promise.all([
         db().findPage({ page: 1, pageSize: 1, select: ['id'] }),
         db().findPage({ page: 1, pageSize: 1, select: ['id'], where: { mime: 'image/webp' } }),
-        db().findPage({ page: 1, pageSize: 1, select: ['id'], where: { mime: { $in: [...CONVERTIBLE_MIMES] } } }),
+        db().findPage({
+          page: 1,
+          pageSize: 1,
+          select: ['id'],
+          where: { mime: { $in: [...CONVERTIBLE_MIMES] } },
+        }),
       ]);
       return {
         total: totalRes.pagination.total as number,
@@ -67,10 +79,16 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
       };
     },
 
-    async listConvertibleFiles(page: number, pageSize: number, search?: string, mimeFilter?: string) {
-      const where: Record<string, unknown> = mimeFilter && CONVERTIBLE_MIMES.has(mimeFilter)
-        ? { mime: mimeFilter }
-        : { mime: { $in: [...CONVERTIBLE_MIMES] } };
+    async listConvertibleFiles(
+      page: number,
+      pageSize: number,
+      search?: string,
+      mimeFilter?: string
+    ) {
+      const where: Record<string, unknown> =
+        mimeFilter && CONVERTIBLE_MIMES.has(mimeFilter)
+          ? { mime: mimeFilter }
+          : { mime: { $in: [...CONVERTIBLE_MIMES] } };
       if (search?.trim()) where.name = { $containsi: search.trim() };
 
       const result = await db().findPage({
@@ -103,9 +121,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
         size: number;
         ext: string;
         hash: string;
+        path?: string | null;
         formats?: Record<string, any> | null;
       }> = await db().findMany({
-        select: ['id', 'name', 'url', 'mime', 'size', 'ext', 'hash', 'formats'],
+        select: ['id', 'name', 'url', 'mime', 'size', 'ext', 'hash', 'path', 'formats'],
         where: { id: { $in: fileIds } },
       });
 
@@ -132,6 +151,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             ext: '.webp',
             mime: 'image/webp',
             size: newSizeKB,
+            path: record.path ?? undefined,
             buffer: webpBuf,
           };
           await provider.upload(newMainFile);
@@ -139,6 +159,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
 
           // Convert format variants (thumbnail, small, medium, large, etc.)
           const newFormats: Record<string, any> = {};
+          const oldFormatsToDelete: any[] = [];
           if (record.formats && typeof record.formats === 'object') {
             for (const [fmtKey, fmtVal] of Object.entries(record.formats)) {
               if (!fmtVal || typeof fmtVal !== 'object') {
@@ -155,6 +176,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
                   ext: '.webp',
                   mime: 'image/webp',
                   size: Math.round((fmtWebp.length / 1024) * 100) / 100,
+                  path: fmt.path ?? undefined,
                   buffer: fmtWebp,
                 };
                 await provider.upload(newFmtFile);
@@ -167,8 +189,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
                   url: newFmtFile.url,
                   path: newFmtFile.path ?? null,
                 };
-                // Delete old format file after new one is live
-                try { await provider.delete(fmt); } catch {}
+                oldFormatsToDelete.push(fmt);
               } catch {
                 // If a format variant fails, keep the old entry — don't abort the whole file
                 newFormats[fmtKey] = fmt;
@@ -176,7 +197,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             }
           }
 
-          // Update DB before deleting old file (so the record always points at a valid file)
+          // Update DB before deleting old files (so the record always points at valid files)
           await strapi.db.query(FILE_MODEL_UID).update({
             where: { id: record.id },
             data: {
@@ -189,9 +210,20 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             },
           });
 
-          // Delete old main file after DB is updated
+          // Delete old main and format files only after DB is updated
+          for (const oldFmt of oldFormatsToDelete) {
+            try {
+              await provider.delete(oldFmt);
+            } catch {}
+          }
           try {
-            await provider.delete({ url: record.url, hash: record.hash, ext: record.ext, name: record.name });
+            await provider.delete({
+              url: record.url,
+              hash: record.hash,
+              ext: record.ext,
+              name: record.name,
+              path: record.path ?? undefined,
+            });
           } catch {}
 
           totalOriginalKB += record.size;

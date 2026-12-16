@@ -2,7 +2,10 @@ import type { Core } from '@strapi/strapi';
 import { PLUGIN_NAME } from './constants';
 import { formatBytes, resolveUploadLimit } from './middlewares/upload-size';
 
-type MiddlewareFactory = (config: unknown, opts: { strapi: Core.Strapi }) => (ctx: unknown, next: () => Promise<unknown>) => Promise<unknown>;
+type MiddlewareFactory = (
+  config: unknown,
+  opts: { strapi: Core.Strapi }
+) => (ctx: unknown, next: () => Promise<unknown>) => Promise<unknown>;
 
 /**
  * Mounts the upload transform on the global Koa app after core `initMiddlewares` (runs in plugin bootstrap).
@@ -55,7 +58,9 @@ export default async ({ strapi }: { strapi: Core.Strapi }) => {
   reportUploadLimit(strapi);
   warnAboutLocalProvider(strapi);
 
-  const factory = strapi.plugin(PLUGIN_NAME).middleware('convert-upload-webp') as MiddlewareFactory | undefined;
+  const factory = strapi.plugin(PLUGIN_NAME).middleware('convert-upload-webp') as
+    | MiddlewareFactory
+    | undefined;
   if (typeof factory !== 'function') {
     strapi.log.warn(
       `[${PLUGIN_NAME}] Middleware factory "convert-upload-webp" is missing; WebP upload optimization is disabled.`

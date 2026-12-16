@@ -1,6 +1,10 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { isStrapiMultipartUpload } from '../src/middlewares/upload-transform-helpers';
-import { formatBytes, resolveUploadLimit, resetUploadLimitCache } from '../src/middlewares/upload-size';
+import {
+  formatBytes,
+  resolveUploadLimit,
+  resetUploadLimitCache,
+} from '../src/middlewares/upload-size';
 
 /**
  * These two areas have each broken in a real project rather than here, which is why they are the
@@ -72,7 +76,9 @@ describe('isStrapiMultipartUpload', () => {
   });
 
   it('survives a missing path', () => {
-    expect(isStrapiMultipartUpload({ request: { method: 'POST', files: { files: {} } } })).toBe(false);
+    expect(isStrapiMultipartUpload({ request: { method: 'POST', files: { files: {} } } })).toBe(
+      false
+    );
   });
 });
 
@@ -116,7 +122,9 @@ describe('resolveUploadLimit', () => {
   it('reads a middleware entry that resolves by path instead of name', () => {
     const r = resolveUploadLimit(
       fakeStrapi({
-        middlewares: [{ resolve: './src/middlewares/body', config: { formidable: { maxFileSize: 75 * MB } } }],
+        middlewares: [
+          { resolve: './src/middlewares/body', config: { formidable: { maxFileSize: 75 * MB } } },
+        ],
       })
     );
     expect(r.bytes).toBe(75 * MB);
@@ -137,13 +145,21 @@ describe('resolveUploadLimit', () => {
   });
 
   it('never throws when config access throws', () => {
-    const hostile = { config: { get: () => { throw new Error('boom'); } } } as never;
+    const hostile = {
+      config: {
+        get: () => {
+          throw new Error('boom');
+        },
+      },
+    } as never;
     expect(resolveUploadLimit(hostile).bytes).toBe(200 * MB);
   });
 
   it('caches, because host config cannot change at runtime', () => {
     const first = resolveUploadLimit(
-      fakeStrapi({ middlewares: [{ name: 'strapi::body', config: { formidable: { maxFileSize: 10 * MB } } }] })
+      fakeStrapi({
+        middlewares: [{ name: 'strapi::body', config: { formidable: { maxFileSize: 10 * MB } } }],
+      })
     ).bytes;
     const second = resolveUploadLimit(fakeStrapi({ 'plugin::upload.sizeLimit': 999 * MB })).bytes;
     expect(second).toBe(first);

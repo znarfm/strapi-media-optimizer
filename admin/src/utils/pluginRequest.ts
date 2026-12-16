@@ -20,7 +20,11 @@ function messageFromResponseData(data: unknown): string | undefined {
   if (!data || typeof data !== 'object') return undefined;
   const d = data as Record<string, unknown>;
   const err = d.error;
-  if (err && typeof err === 'object' && typeof (err as Record<string, unknown>).message === 'string') {
+  if (
+    err &&
+    typeof err === 'object' &&
+    typeof (err as Record<string, unknown>).message === 'string'
+  ) {
     return (err as Record<string, unknown>).message as string;
   }
   if (typeof d.message === 'string') return d.message;
@@ -118,7 +122,7 @@ export async function getSettings(): Promise<{
     // builds between then and the file-type policy send it without the extension fields.
     return {
       settings: body.data,
-      limits: { ...FALLBACK_LIMITS, ...(body.meta?.limits ?? {}) },
+      limits: { ...FALLBACK_LIMITS, ...body.meta?.limits },
       uploadLimit: body.meta?.uploadLimit ?? null,
     };
   } catch (e) {
@@ -153,7 +157,10 @@ export async function postMigrationPreview(oldUrlPrefix: string, newUrlPrefix: s
 export async function postMigrationReplaceUrls(oldUrlPrefix: string, newUrlPrefix: string) {
   const { post } = getFetchClient();
   try {
-    const { data } = await post(`${basePath()}/migration/replace-urls`, { oldUrlPrefix, newUrlPrefix });
+    const { data } = await post(`${basePath()}/migration/replace-urls`, {
+      oldUrlPrefix,
+      newUrlPrefix,
+    });
     const body = data as { data?: { updated: number; previewMatchCount: number } };
     if (!body?.data) throw new Error('Invalid replace response');
     return body.data;
@@ -186,7 +193,12 @@ export async function postS3CopyBatch(payload: Record<string, unknown>) {
   try {
     const { data } = await post(`${basePath()}/migration/s3-copy-batch`, payload);
     const body = data as {
-      data?: { copiedKeys: string[]; nextContinuationToken?: string; done: boolean; listed: number };
+      data?: {
+        copiedKeys: string[];
+        nextContinuationToken?: string;
+        done: boolean;
+        listed: number;
+      };
     };
     if (!body?.data) throw new Error('Invalid S3 copy response');
     return body.data;
@@ -334,7 +346,12 @@ export async function getConversionStats(): Promise<ConversionStats> {
   }
 }
 
-export async function getConversionFiles(page: number, pageSize: number, search?: string, mime?: string): Promise<ConversionFileList> {
+export async function getConversionFiles(
+  page: number,
+  pageSize: number,
+  search?: string,
+  mime?: string
+): Promise<ConversionFileList> {
   const { get } = getFetchClient();
   try {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });

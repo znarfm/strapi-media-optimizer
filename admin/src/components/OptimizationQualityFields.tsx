@@ -37,9 +37,13 @@ export const OptimizationQualityFields = ({
               min={1}
               max={100}
               value={value.webpQuality}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                onChange({ webpQuality: Number(e.target.value) })
-              }
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                if (e.target.value === '') return;
+                const parsed = Number(e.target.value);
+                if (Number.isFinite(parsed)) {
+                  onChange({ webpQuality: Math.min(100, Math.max(1, parsed)) });
+                }
+              }}
               disabled={disabled}
             />
           </Field.Root>
@@ -60,9 +64,13 @@ export const OptimizationQualityFields = ({
               min={1}
               max={100}
               value={value.jpegQuality}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                onChange({ jpegQuality: Number(e.target.value) })
-              }
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                if (e.target.value === '') return;
+                const parsed = Number(e.target.value);
+                if (Number.isFinite(parsed)) {
+                  onChange({ jpegQuality: Math.min(100, Math.max(1, parsed)) });
+                }
+              }}
               disabled={disabled}
             />
           </Field.Root>

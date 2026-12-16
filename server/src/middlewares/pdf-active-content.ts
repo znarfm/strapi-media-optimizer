@@ -188,20 +188,49 @@ function tryInflate(bytes: Buffer): Promise<Buffer | null> {
   });
 }
 
+function isPdfStreamPrecedingByte(byte: number): boolean {
+  return (
+    byte === 0x00 || // NUL
+    byte === 0x09 || // TAB
+    byte === 0x0a || // LF
+    byte === 0x0c || // FF
+    byte === 0x0d || // CR
+    byte === 0x20 || // SPACE
+    byte === 0x3e // '>' (from '>>stream')
+  );
+}
+
+function isInsideLineComment(buf: Buffer, pos: number): boolean {
+  for (let i = pos - 1; i >= 0; i--) {
+    const b = buf[i];
+    if (b === LF || b === CR) return false;
+    if (b === 0x25) return true; // '%'
+  }
+  return false;
+}
+
 /**
  * Find the next real `stream` keyword at or after `from`.
  *
- * Occurrences that are the tail of `endstream` are skipped: matching them would anchor the body at
- * the wrong place and swallow the object definitions that follow — which is how a CR-only
- * `stream\r` line ending previously hid a JavaScript action from the scan.
+ * Rejects non-keyword occurrences such as `endstream`, `(upstream)`, `/Bitstream`, or `% stream`
+ * comments so they cannot switch the scanner into stream-skip mode and hide subsequent objects.
  */
 function indexOfStreamKeyword(buf: Buffer, from: number): number {
   let pos = from;
   for (;;) {
     const at = buf.indexOf(STREAM_KEYWORD, pos, 'latin1');
     if (at === -1) return -1;
-    if (at >= LOOKBACK_MARGIN && buf.toString('latin1', at - LOOKBACK_MARGIN, at) === 'end') {
+    if (at > 0 && !isPdfStreamPrecedingByte(buf[at - 1])) {
       pos = at + STREAM_KEYWORD.length;
+      continue;
+    }
+    if (isInsideLineComment(buf, at)) {
+      pos = at + STREAM_KEYWORD.length;
+      continue;
+    }
+    const after = at + STREAM_KEYWORD.length;
+    if (after < buf.length && buf[after] !== CR && buf[after] !== LF) {
+      pos = after;
       continue;
     }
     return at;
@@ -311,7 +340,10 @@ async function advance(state: ScanState, atEof: boolean): Promise<PdfActiveConte
 
       if (keywordAt === -1) {
         // Resume just far enough back that a keyword split across chunks is still found.
-        state.cursor = Math.max(state.regionStart, state.pending.length - (STREAM_KEYWORD.length - 1));
+        state.cursor = Math.max(
+          state.regionStart,
+          state.pending.length - (STREAM_KEYWORD.length - 1)
+        );
 
         const regionLength = state.pending.length - state.regionStart;
         if (atEof || regionLength > MAX_PENDING_OBJECT_BYTES) {
@@ -405,10 +437,11 @@ function scanObjectRegion(state: ScanState, end: number): PdfActiveContentScan |
   const text = state.pending.toString('latin1', state.regionStart, end);
   const rule = matchRule(text);
   if (rule) return blocked(rule, 'an object definition');
-  if (!state.encrypted && /\/Encrypt\b/.test(text)) state.encrypted = true;
+  const decoded = decodePdfNames(text);
+  if (!state.encrypted && /\/Encrypt\b/.test(decoded)) state.encrypted = true;
 
   state.lastRegionWasObjStm = /\/ObjStm\b/.test(
-    text.length > DICT_LOOKBACK ? text.slice(-DICT_LOOKBACK) : text
+    decoded.length > DICT_LOOKBACK ? decoded.slice(-DICT_LOOKBACK) : decoded
   );
   return null;
 }

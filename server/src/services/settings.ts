@@ -78,13 +78,19 @@ export const SETTINGS_LIMITS = {
 function clampQuality(q: unknown, fallback = DEFAULTS.webpQuality): number {
   const n = typeof q === 'number' ? q : Number(q);
   if (Number.isNaN(n)) return fallback;
-  return Math.min(SETTINGS_LIMITS.maxWebpQuality, Math.max(SETTINGS_LIMITS.minWebpQuality, Math.round(n)));
+  return Math.min(
+    SETTINGS_LIMITS.maxWebpQuality,
+    Math.max(SETTINGS_LIMITS.minWebpQuality, Math.round(n))
+  );
 }
 
 function clampJpegQuality(q: unknown, fallback = DEFAULTS.jpegQuality): number {
   const n = typeof q === 'number' ? q : Number(q);
   if (Number.isNaN(n)) return fallback;
-  return Math.min(SETTINGS_LIMITS.maxJpegQuality, Math.max(SETTINGS_LIMITS.minJpegQuality, Math.round(n)));
+  return Math.min(
+    SETTINGS_LIMITS.maxJpegQuality,
+    Math.max(SETTINGS_LIMITS.minJpegQuality, Math.round(n))
+  );
 }
 
 function clampPngCompression(level: unknown, fallback = DEFAULTS.pngCompressionLevel): number {
@@ -113,21 +119,28 @@ function normaliseMode(mode: unknown, fallback: OptimizationMode): OptimizationM
 function clampSvgSize(mb: unknown): number {
   const n = typeof mb === 'number' ? mb : Number(mb);
   if (Number.isNaN(n)) return DEFAULTS.maxSvgSizeMb;
-  return Math.min(SETTINGS_LIMITS.maxSvgSizeMb, Math.max(SETTINGS_LIMITS.minSvgSizeMb, Math.round(n)));
+  return Math.min(
+    SETTINGS_LIMITS.maxSvgSizeMb,
+    Math.max(SETTINGS_LIMITS.minSvgSizeMb, Math.round(n))
+  );
 }
 
 export default ({ strapi }: { strapi: Core.Strapi }) => {
-  const getStore = () => strapi.store({ type: 'plugin', name: PLUGIN_NAME, key: SETTINGS_STORE_KEY });
+  const getStore = () =>
+    strapi.store({ type: 'plugin', name: PLUGIN_NAME, key: SETTINGS_STORE_KEY });
 
   async function get(): Promise<PluginSettings> {
     const stored = (await getStore().get({})) as Partial<PluginSettings> | null;
-    const configDefaults = (strapi.config.get(`plugin::${PLUGIN_NAME}`) ?? {}) as Partial<PluginSettings>;
+    const configDefaults = (strapi.config.get(`plugin::${PLUGIN_NAME}`) ??
+      {}) as Partial<PluginSettings>;
     const webpConversionEnabled =
       typeof stored?.webpConversionEnabled === 'boolean'
         ? stored.webpConversionEnabled
         : (configDefaults.webpConversionEnabled ?? DEFAULTS.webpConversionEnabled);
     const derivedDefaultChoice: OptimizationChoice =
-      webpConversionEnabled === false ? 'original' : (configDefaults.defaultChoice ?? DEFAULTS.defaultChoice);
+      webpConversionEnabled === false
+        ? 'original'
+        : (configDefaults.defaultChoice ?? DEFAULTS.defaultChoice);
 
     return {
       defaultChoice: normaliseChoice(
@@ -138,19 +151,25 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
         stored?.defaultMode ?? configDefaults.defaultMode,
         DEFAULTS.defaultMode
       ),
-      webpQuality: clampQuality(stored?.webpQuality ?? configDefaults.webpQuality ?? DEFAULTS.webpQuality),
+      webpQuality: clampQuality(
+        stored?.webpQuality ?? configDefaults.webpQuality ?? DEFAULTS.webpQuality
+      ),
       jpegQuality: clampJpegQuality(
         stored?.jpegQuality ?? configDefaults.jpegQuality ?? DEFAULTS.jpegQuality
       ),
       pngCompressionLevel: clampPngCompression(
-        stored?.pngCompressionLevel ?? configDefaults.pngCompressionLevel ?? DEFAULTS.pngCompressionLevel
+        stored?.pngCompressionLevel ??
+          configDefaults.pngCompressionLevel ??
+          DEFAULTS.pngCompressionLevel
       ),
       webpConversionEnabled,
       pdfValidationEnabled:
         typeof stored?.pdfValidationEnabled === 'boolean'
           ? stored.pdfValidationEnabled
           : (configDefaults.pdfValidationEnabled ?? DEFAULTS.pdfValidationEnabled),
-      maxSvgSizeMb: clampSvgSize(stored?.maxSvgSizeMb ?? configDefaults.maxSvgSizeMb ?? DEFAULTS.maxSvgSizeMb),
+      maxSvgSizeMb: clampSvgSize(
+        stored?.maxSvgSizeMb ?? configDefaults.maxSvgSizeMb ?? DEFAULTS.maxSvgSizeMb
+      ),
       blockPdfActiveContent:
         typeof stored?.blockPdfActiveContent === 'boolean'
           ? stored.blockPdfActiveContent
@@ -162,7 +181,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
       // Normalised on the way out as well as in: settings written by an older build, or edited
       // directly in the store, must never widen the policy to a type we cannot verify.
       allowedFileExtensions: normaliseAllowedExtensions(
-        stored?.allowedFileExtensions ?? configDefaults.allowedFileExtensions ?? DEFAULTS.allowedFileExtensions
+        stored?.allowedFileExtensions ??
+          configDefaults.allowedFileExtensions ??
+          DEFAULTS.allowedFileExtensions
       ),
       blockMultipleExtensions:
         typeof stored?.blockMultipleExtensions === 'boolean'
@@ -190,7 +211,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
 
       if (partial.defaultChoice !== undefined && partial.webpConversionEnabled === undefined) {
         webpConversionEnabled = defaultChoice !== 'original';
-      } else if (partial.webpConversionEnabled !== undefined && partial.defaultChoice === undefined) {
+      } else if (
+        partial.webpConversionEnabled !== undefined &&
+        partial.defaultChoice === undefined
+      ) {
         if (!webpConversionEnabled) {
           defaultChoice = 'original';
         } else if (defaultChoice === 'original') {
@@ -204,7 +228,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
           partial.defaultMode !== undefined
             ? normaliseMode(partial.defaultMode, current.defaultMode)
             : current.defaultMode,
-        webpQuality: partial.webpQuality !== undefined ? clampQuality(partial.webpQuality) : current.webpQuality,
+        webpQuality:
+          partial.webpQuality !== undefined
+            ? clampQuality(partial.webpQuality)
+            : current.webpQuality,
         jpegQuality:
           partial.jpegQuality !== undefined
             ? clampJpegQuality(partial.jpegQuality, current.jpegQuality)
@@ -215,9 +242,13 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             : current.pngCompressionLevel,
         webpConversionEnabled,
         pdfValidationEnabled:
-          partial.pdfValidationEnabled !== undefined ? Boolean(partial.pdfValidationEnabled) : current.pdfValidationEnabled,
+          partial.pdfValidationEnabled !== undefined
+            ? Boolean(partial.pdfValidationEnabled)
+            : current.pdfValidationEnabled,
         maxSvgSizeMb:
-          partial.maxSvgSizeMb !== undefined ? clampSvgSize(partial.maxSvgSizeMb) : current.maxSvgSizeMb,
+          partial.maxSvgSizeMb !== undefined
+            ? clampSvgSize(partial.maxSvgSizeMb)
+            : current.maxSvgSizeMb,
         blockPdfActiveContent:
           partial.blockPdfActiveContent !== undefined
             ? Boolean(partial.blockPdfActiveContent)

@@ -1,9 +1,4 @@
-import {
-  Field,
-  Grid,
-  SingleSelect,
-  SingleSelectOption,
-} from '@strapi/design-system';
+import { Field, Grid, SingleSelect, SingleSelectOption } from '@strapi/design-system';
 import { useIntl } from 'react-intl';
 import { getTranslationKey, type OptimizationMode, type OptimizationSettings } from '../pluginId';
 import { getQualityFieldsForMode } from '../utils/optimizationFields';

@@ -30,7 +30,11 @@ export const WEBP = Buffer.concat([
 ]);
 
 /** MZ header padded past the sniff window, as a real PE would be. */
-export const WINDOWS_EXE = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(126, 0x90), Buffer.from('PE')]);
+export const WINDOWS_EXE = Buffer.concat([
+  Buffer.from('MZ'),
+  Buffer.alloc(126, 0x90),
+  Buffer.from('PE'),
+]);
 export const LINUX_ELF = Buffer.concat([Buffer.from([0x7f]), Buffer.from('ELF'), Buffer.alloc(64)]);
 /** The container behind .doc/.xls/.ppt and .msi, which is why those extensions are not offered. */
 export const OLE_CONTAINER = Buffer.concat([
@@ -43,11 +47,16 @@ export const ZIP = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.
 const PHP_OPEN = '<' + '?php';
 export const PHP_WEBSHELL = Buffer.from(`${PHP_OPEN} system($_GET[1]); ?` + '>\n');
 /** A valid PNG with a webshell appended — the classic polyglot. */
-export const PNG_PHP_POLYGLOT = Buffer.concat([PNG, Buffer.from('\n' + PHP_OPEN + ' system($_GET[1]); ?' + '>\n')]);
+export const PNG_PHP_POLYGLOT = Buffer.concat([
+  PNG,
+  Buffer.from('\n' + PHP_OPEN + ' system($_GET[1]); ?' + '>\n'),
+]);
 
 const SCRIPT_OPEN = '<' + 'script' + '>';
 const SCRIPT_CLOSE = '<' + '/script' + '>';
-export const HTML_DOC = Buffer.from(`<!DOCTYPE html><html><body>${SCRIPT_OPEN}alert(1)${SCRIPT_CLOSE}</body></html>`);
+export const HTML_DOC = Buffer.from(
+  `<!DOCTYPE html><html><body>${SCRIPT_OPEN}alert(1)${SCRIPT_CLOSE}</body></html>`
+);
 
 export const XML_PROLOG = '<?xml version="1.0" encoding="UTF-8"?>\n';
 const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">';
@@ -62,26 +71,42 @@ export const svg = {
   withDoctype: Buffer.from(
     XML_PROLOG + '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "">' + SVG_OPEN + SVG_CLOSE
   ),
-  withGeneratorComment: Buffer.from('<!-- Generator: Adobe Illustrator 27.0 -->\n' + SVG_OPEN + SVG_CLOSE),
+  withGeneratorComment: Buffer.from(
+    '<!-- Generator: Adobe Illustrator 27.0 -->\n' + SVG_OPEN + SVG_CLOSE
+  ),
   script: Buffer.from(SVG_OPEN + SCRIPT_OPEN + 'alert(1)' + SCRIPT_CLOSE + SVG_CLOSE),
-  scriptWithProlog: Buffer.from(XML_PROLOG + SVG_OPEN + SCRIPT_OPEN + 'alert(1)' + SCRIPT_CLOSE + SVG_CLOSE),
+  scriptWithProlog: Buffer.from(
+    XML_PROLOG + SVG_OPEN + SCRIPT_OPEN + 'alert(1)' + SCRIPT_CLOSE + SVG_CLOSE
+  ),
   eventHandler: Buffer.from(XML_PROLOG + SVG_OPEN + '<rect onload="alert(1)"/>' + SVG_CLOSE),
   entityXxe: Buffer.from(
-    '<?xml version="1.0"?><!DOCTYPE s [<!ENTITY e SYSTEM "file:///etc/passwd">]>' + SVG_OPEN + SVG_CLOSE
+    '<?xml version="1.0"?><!DOCTYPE s [<!ENTITY e SYSTEM "file:///etc/passwd">]>' +
+      SVG_OPEN +
+      SVG_CLOSE
   ),
-  javascriptUrl: Buffer.from(XML_PROLOG + SVG_OPEN + '<a href="javascript:alert(1)"><rect/></a>' + SVG_CLOSE),
-  foreignObject: Buffer.from(XML_PROLOG + SVG_OPEN + '<foreignObject><b>x</b></foreignObject>' + SVG_CLOSE),
-  externalUse: Buffer.from(XML_PROLOG + SVG_OPEN + '<use href="http://evil.test/x.svg#a"/>' + SVG_CLOSE),
+  javascriptUrl: Buffer.from(
+    XML_PROLOG + SVG_OPEN + '<a href="javascript:alert(1)"><rect/></a>' + SVG_CLOSE
+  ),
+  foreignObject: Buffer.from(
+    XML_PROLOG + SVG_OPEN + '<foreignObject><b>x</b></foreignObject>' + SVG_CLOSE
+  ),
+  externalUse: Buffer.from(
+    XML_PROLOG + SVG_OPEN + '<use href="http://evil.test/x.svg#a"/>' + SVG_CLOSE
+  ),
   smilSet: Buffer.from(
     XML_PROLOG + SVG_OPEN + '<set attributeName="href" to="javascript:alert(1)"/>' + SVG_CLOSE
   ),
-  xmlStylesheet: Buffer.from('<?xml version="1.0"?><?xml-stylesheet href="x.xsl"?>' + SVG_OPEN + SVG_CLOSE),
+  xmlStylesheet: Buffer.from(
+    '<?xml version="1.0"?><?xml-stylesheet href="x.xsl"?>' + SVG_OPEN + SVG_CLOSE
+  ),
   /** Valid XML, but not an SVG — must not ride in on the .svg extension. */
   notAnSvg: Buffer.from('<?xml version="1.0"?><rows><r>1</r></rows>'),
 };
 
 export const CSV = Buffer.from('name,qty\nwidget,3\n');
-export const PDF_CLEAN = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Page >>\nendobj\ntrailer\n%%EOF\n');
+export const PDF_CLEAN = Buffer.from(
+  '%PDF-1.7\n1 0 obj\n<< /Type /Page >>\nendobj\ntrailer\n%%EOF\n'
+);
 export const PDF_JAVASCRIPT = Buffer.from(
   '%PDF-1.7\n2 0 obj\n<< /Type /Action /S /JavaScript /JS (app.alert(1)) >>\nendobj\ntrailer\n%%EOF\n'
 );

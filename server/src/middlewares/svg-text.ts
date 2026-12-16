@@ -56,14 +56,18 @@ export function decodeSvgText(raw: Buffer): DecodedSvgText {
     return { text: raw.subarray(UTF8_BOM.length).toString('utf-8'), encoding: 'utf-8 (BOM)' };
   }
   if (startsWith(raw, UTF16LE_BOM)) {
-    return { text: raw.subarray(UTF16LE_BOM.length).toString('utf16le'), encoding: 'utf-16le (BOM)' };
+    return {
+      text: raw.subarray(UTF16LE_BOM.length).toString('utf16le'),
+      encoding: 'utf-16le (BOM)',
+    };
   }
   if (startsWith(raw, UTF16BE_BOM)) {
     return { text: decodeUtf16BE(raw.subarray(UTF16BE_BOM.length)), encoding: 'utf-16be (BOM)' };
   }
 
   const sniffed = sniffBomlessUtf16(raw);
-  if (sniffed === 'utf16le') return { text: raw.toString('utf16le'), encoding: 'utf-16le (sniffed)' };
+  if (sniffed === 'utf16le')
+    return { text: raw.toString('utf16le'), encoding: 'utf-16le (sniffed)' };
   if (sniffed === 'utf16be') return { text: decodeUtf16BE(raw), encoding: 'utf-16be (sniffed)' };
 
   return { text: raw.toString('utf-8'), encoding: 'utf-8' };

@@ -248,6 +248,8 @@ export const UploadEnhancerBridge = () => {
     }
 
     const previousOverflow = dialogElement.style.overflow;
+    // Direct DOM mutation is intentional: we lift the host dialog's overflow while editing.
+    // oxlint-disable-next-line react/immutability
     dialogElement.style.overflow = 'visible';
 
     return () => {

@@ -3,10 +3,7 @@ import { DesignSystemProvider, darkTheme, lightTheme } from '@strapi/design-syst
 import { IntlProvider } from 'react-intl';
 import { UploadEnhancerBridge } from './UploadEnhancerBridge';
 import { PLUGIN_ID } from '../pluginId';
-import {
-  getEditingAssetId,
-  subscribeUploadAssets,
-} from '../utils/uploadAssetStore';
+import { getEditingAssetId, subscribeUploadAssets } from '../utils/uploadAssetStore';
 
 const THEME_KEY = 'STRAPI_THEME';
 
@@ -62,6 +59,8 @@ export const BridgeProviders = ({ children }: { children: React.ReactNode }) => 
   const [theme, setTheme] = React.useState(getTheme);
 
   React.useEffect(() => {
+    // Theme lives outside React (localStorage/media query), so sync it on asset edits.
+    // oxlint-disable-next-line react/set-state-in-effect
     setTheme(getTheme());
   }, [editingAssetId]);
 

@@ -13,7 +13,10 @@ import { FILE_MODEL_UID } from '../constants';
 
 /** S3 CopyObject expects the source key segments URI-encoded (bucket name as-is). */
 function encodeS3CopySource(bucket: string, key: string): string {
-  const encodedKey = key.split('/').map((segment) => encodeURIComponent(segment)).join('/');
+  const encodedKey = key
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
   return `${bucket}/${encodedKey}`;
 }
 
@@ -211,7 +214,11 @@ export type CopyBatchInput = S3ClientsContext & {
   maxKeys?: number;
 };
 
-function replaceUrlInString(url: string | null | undefined, oldP: string, newP: string): string | null | undefined {
+function replaceUrlInString(
+  url: string | null | undefined,
+  oldP: string,
+  newP: string
+): string | null | undefined {
   if (url == null) return url;
   if (!url.includes(oldP)) return url;
   return url.split(oldP).join(newP);
@@ -291,6 +298,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       const { results: batch } = await strapi.db.query(FILE_MODEL_UID).findPage({
         page,
         pageSize,
+        orderBy: { id: 'asc' },
       });
       if (!batch.length) break;
 
@@ -299,7 +307,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         const u = rec.url || '';
         const formats = rec.formats;
         const needs =
-          u.includes(oldPrefix) || (formats && typeof formats === 'object' && JSON.stringify(formats).includes(oldPrefix));
+          u.includes(oldPrefix) ||
+          (formats && typeof formats === 'object' && JSON.stringify(formats).includes(oldPrefix));
         if (!needs) continue;
 
         const nextUrl = replaceUrlInString(u, oldPrefix, newPrefix) || u;
@@ -478,7 +487,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async copyS3Batch(input: CopyBatchInput) {
-    const maxKeys = Math.min(500, Math.max(1, input.maxKeys ?? 100));
+    const rawMaxKeys = Number(input.maxKeys);
+    const maxKeys = Number.isFinite(rawMaxKeys)
+      ? Math.min(500, Math.max(1, Math.trunc(rawMaxKeys)))
+      : 100;
     const { listClient, copyClient, separateDestCreds } = buildS3Clients(input);
     const normSrcPrefix = normalizePrefix(input.sourcePrefix || '');
     const normDestPrefix = normalizePrefix(input.destPrefix || '');
@@ -553,7 +565,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     continuationToken?: string;
     maxKeys?: number;
   }) {
-    const maxKeys = Math.min(1000, Math.max(1, input.maxKeys ?? 200));
+    const rawMaxKeys = Number(input.maxKeys);
+    const maxKeys = Number.isFinite(rawMaxKeys)
+      ? Math.min(1000, Math.max(1, Math.trunc(rawMaxKeys)))
+      : 200;
     const normPrefix = normalizePrefix(input.prefix || '');
     const client = s3ClientForRegion(input.region.trim(), {
       accessKeyId: input.accessKeyId.trim(),
@@ -581,7 +596,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         })
       );
       if (delResult.Errors?.length) {
-        const sample = delResult.Errors.slice(0, 3).map((e) => `${e.Key}: ${e.Message}`).join('; ');
+        const sample = delResult.Errors.slice(0, 3)
+          .map((e) => `${e.Key}: ${e.Message}`)
+          .join('; ');
         throw new Error(`Batch delete partially failed. Errors: ${sample}`);
       }
       deleted = toDelete.length;

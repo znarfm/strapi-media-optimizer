@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { checkUploadFilename } from '../src/middlewares/filename-safety';
-import { applyFileTypePolicy, DEFAULT_ALLOWED_EXTENSIONS, normaliseAllowedExtensions } from '../src/middlewares/file-type-policy';
+import {
+  applyFileTypePolicy,
+  DEFAULT_ALLOWED_EXTENSIONS,
+  normaliseAllowedExtensions,
+} from '../src/middlewares/file-type-policy';
 import { isSvgFile, validateSvgFile } from '../src/middlewares/svg-validation';
 import { toClientSafeMessage } from '../src/middlewares/upload-rejection';
 import * as fx from './fixtures';
@@ -24,9 +28,14 @@ async function runGate(name: string, mimetype: string, bytes: Buffer): Promise<V
   }
   const file = files.make(nameCheck.safeName, mimetype, bytes);
 
-  const typeCheck = await applyFileTypePolicy(file, file.originalFilename, DEFAULT_ALLOWED_EXTENSIONS, {
-    blockMultipleExtensions: true,
-  });
+  const typeCheck = await applyFileTypePolicy(
+    file,
+    file.originalFilename,
+    DEFAULT_ALLOWED_EXTENSIONS,
+    {
+      blockMultipleExtensions: true,
+    }
+  );
   if (typeCheck.outcome === 'rejected') {
     return { verdict: 'REJECTED', stage: 'type-policy', reason: typeCheck.errorMessage };
   }
@@ -78,7 +87,13 @@ describe('content that contradicts its extension', () => {
     ['PNG/PHP polyglot', 'polyglot.png', 'image/png', () => fx.PNG_PHP_POLYGLOT, /embedded PHP/i],
     ['ELF binary as .jpg', 'x.jpg', 'image/jpeg', () => fx.LINUX_ELF, /Linux executable/i],
     ['HTML as .png', 'page.png', 'image/png', () => fx.HTML_DOC, /HTML document/i],
-    ['OLE container as .doc', 'notes.doc', 'application/msword', () => fx.OLE_CONTAINER, /not allowed/i],
+    [
+      'OLE container as .doc',
+      'notes.doc',
+      'application/msword',
+      () => fx.OLE_CONTAINER,
+      /not allowed/i,
+    ],
     ['PNG bytes as .jpg', 'image.jpg', 'image/jpeg', () => fx.PNG, /does not match/i],
     ['ZIP as .zip', 'bundle.zip', 'application/zip', () => fx.ZIP, /not allowed/i],
   ])('rejects %s', async (_label, name, mime, make, expected) => {
@@ -97,7 +112,8 @@ describe('filename safety', () => {
   ])('rejects %s', (_label, name, expected) => {
     const check = checkUploadFilename(name);
     expect(check.outcome).toBe('invalid');
-    if (check.outcome === 'invalid') expect(check.errorMessage).toMatch(expected);
+    if (check.outcome !== 'invalid') throw new Error(`expected invalid, got ${check.outcome}`);
+    expect(check.errorMessage).toMatch(expected);
   });
 
   it.each(['report.v1.2.pdf', 'photo.2024.01.png', '100% cotton.png', fx.filenames.devanagari])(
