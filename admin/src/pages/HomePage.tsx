@@ -551,6 +551,12 @@ const LocalMigrationCard = () => {
     setLmTestMessage(null);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      lmStopRef.current = true;
+    };
+  }, []);
+
   const runLmTestConnection = async () => {
     setLmTestBusy(true);
     setLmTestMessage(null);
@@ -1192,7 +1198,21 @@ const MigrationPanel = () => {
     s3StopRef.current = true;
   };
 
+  useEffect(() => {
+    return () => {
+      s3StopRef.current = true;
+      delStopRef.current = true;
+    };
+  }, []);
+
+  const resetDeleteState = () => {
+    setDelCursor(undefined);
+    setDelTotalDeleted(0);
+    setDelComplete(false);
+  };
+
   const prefillDeleteFromDest = () => {
+    resetDeleteState();
     setDelRegion(destRegion.trim() || region.trim());
     setDelBucket(dstBucket.trim());
     setDelPrefix(dstPrefix.trim());
@@ -1754,9 +1774,10 @@ const MigrationPanel = () => {
                         </Field.Label>
                         <Field.Input
                           value={delRegion}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                            setDelRegion(e.target.value)
-                          }
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            resetDeleteState();
+                            setDelRegion(e.target.value);
+                          }}
                           placeholder="ap-south-1"
                           disabled={delRunning}
                           required
@@ -1769,9 +1790,10 @@ const MigrationPanel = () => {
                         </Field.Label>
                         <Field.Input
                           value={delBucket}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                            setDelBucket(e.target.value)
-                          }
+                          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                            resetDeleteState();
+                            setDelBucket(e.target.value);
+                          }}
                           placeholder="my-media-bucket"
                           disabled={delRunning}
                           required
@@ -1783,9 +1805,10 @@ const MigrationPanel = () => {
                       <Field.Label>Key Prefix (optional)</Field.Label>
                       <Field.Input
                         value={delPrefix}
-                        onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                          setDelPrefix(e.target.value)
-                        }
+                        onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                          resetDeleteState();
+                          setDelPrefix(e.target.value);
+                        }}
                         placeholder="backup/ or migration-archive/"
                         disabled={delRunning}
                       />
@@ -1961,10 +1984,25 @@ const ConversionPanel = () => {
     }
   }, []);
 
+  useEffect(() => {
+    return () => {
+      bulkStopRef.current = true;
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    };
+  }, []);
+
   const loadFiles = useCallback(async (page: number, search?: string, mime?: string) => {
     setFilesLoading(true);
     try {
       const r = await getConversionFiles(page, LIST_PAGE_SIZE, search, mime);
+      if (r.pageCount > 0 && page > r.pageCount) {
+        const clamped = await getConversionFiles(r.pageCount, LIST_PAGE_SIZE, search, mime);
+        setFilesPage(r.pageCount);
+        setFiles(clamped.files);
+        setFilesPageCount(clamped.pageCount);
+        setFilesTotal(clamped.total);
+        return;
+      }
       setFiles(r.files);
       setFilesPageCount(r.pageCount);
       setFilesTotal(r.total);

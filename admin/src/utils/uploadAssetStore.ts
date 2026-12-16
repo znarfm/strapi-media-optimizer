@@ -254,6 +254,7 @@ export const cancelStagedUpload = () => {
   const cancel = stagedCancelCallback;
   stagedConfirmCallback = null;
   stagedCancelCallback = null;
+  assetPreferencesByFileKey.clear();
   cleanupStagedFiles();
   notify();
   cancel?.();
@@ -368,7 +369,6 @@ export const clearUploadSession = () => {
   assetPreferencesById.clear();
   assetNamesById.clear();
   assetDimensionsById.clear();
-  assetPreferencesByFileKey.clear();
   cards = [];
   cardsSnapshot = [];
   editingAssetId = null;
