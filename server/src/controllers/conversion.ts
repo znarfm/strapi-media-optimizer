@@ -13,11 +13,12 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async listFiles(ctx: any) {
-    const page = Math.max(1, parseInt((ctx.query.page as string) || '1', 10));
-    const pageSize = Math.min(
-      100,
-      Math.max(1, parseInt((ctx.query.pageSize as string) || '20', 10))
-    );
+    const parsedPage = parseInt((ctx.query.page as string) || '1', 10);
+    const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;
+    const parsedPageSize = parseInt((ctx.query.pageSize as string) || '20', 10);
+    const pageSize = Number.isFinite(parsedPageSize)
+      ? Math.min(100, Math.max(1, parsedPageSize))
+      : 20;
     const search = typeof ctx.query.search === 'string' ? ctx.query.search : undefined;
     const mime = typeof ctx.query.mime === 'string' ? ctx.query.mime : undefined;
     try {

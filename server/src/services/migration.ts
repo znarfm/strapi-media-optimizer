@@ -487,7 +487,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async copyS3Batch(input: CopyBatchInput) {
-    const maxKeys = Math.min(500, Math.max(1, input.maxKeys ?? 100));
+    const rawMaxKeys = Number(input.maxKeys);
+    const maxKeys = Number.isFinite(rawMaxKeys)
+      ? Math.min(500, Math.max(1, Math.trunc(rawMaxKeys)))
+      : 100;
     const { listClient, copyClient, separateDestCreds } = buildS3Clients(input);
     const normSrcPrefix = normalizePrefix(input.sourcePrefix || '');
     const normDestPrefix = normalizePrefix(input.destPrefix || '');
@@ -562,7 +565,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     continuationToken?: string;
     maxKeys?: number;
   }) {
-    const maxKeys = Math.min(1000, Math.max(1, input.maxKeys ?? 200));
+    const rawMaxKeys = Number(input.maxKeys);
+    const maxKeys = Number.isFinite(rawMaxKeys)
+      ? Math.min(1000, Math.max(1, Math.trunc(rawMaxKeys)))
+      : 200;
     const normPrefix = normalizePrefix(input.prefix || '');
     const client = s3ClientForRegion(input.region.trim(), {
       accessKeyId: input.accessKeyId.trim(),
