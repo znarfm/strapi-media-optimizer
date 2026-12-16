@@ -2,6 +2,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { deflateSync } from 'node:zlib';
 import { scanPdfActiveContent } from '../src/middlewares/pdf-active-content';
 import { inspectPdfUpload } from '../src/middlewares/pdf-validation';
+import { processUploadFileList } from '../src/middlewares/upload-transform-helpers';
+import { DEFAULT_ALLOWED_EXTENSIONS } from '../src/middlewares/file-type-policy';
 import { createFileFactory } from './fixtures';
 
 /**
@@ -33,9 +35,24 @@ function fillerStream(bytes: number): string {
 }
 
 /** A Flate-compressed /ObjStm whose inflated payload carries the action. */
-function objectStreamWithJs(): Buffer {
+function objectStreamWithJs(padding = ''): Buffer {
   const inner = '6 0 obj\n<< /Type /Action /S /JavaScript /JS (app.alert(1)) >>\nendobj\n';
   const deflated = deflateSync(Buffer.from(inner, 'latin1'));
+  return Buffer.concat([
+    Buffer.from(
+      `7 0 obj\n<< /Type /ObjStm ${padding} /Filter /FlateDecode /Length ${deflated.length} >>\nstream\n`,
+      'latin1'
+    ),
+    deflated,
+    Buffer.from('\nendstream\nendobj\n', 'latin1'),
+  ]);
+}
+
+/** Stored-block zlib keeps the inner bytes literal, including a fake `endstream`. */
+function objectStreamWithLiteralEndstream(): Buffer {
+  const inner =
+    '6 0 obj\n<< /Type /Action /S /JavaScript /JS (app.alert(1)) /Note (endstream) >>\nendobj\n';
+  const deflated = deflateSync(Buffer.from(inner, 'latin1'), { level: 0 });
   return Buffer.concat([
     Buffer.from(
       `7 0 obj\n<< /Type /ObjStm /Filter /FlateDecode /Length ${deflated.length} >>\nstream\n`,
@@ -98,6 +115,107 @@ describe('PDF active content', () => {
     expect(r.outcome).toBe('blocked');
     if (r.outcome !== 'blocked') throw new Error(`expected blocked, got ${r.outcome}`);
     expect(r.diagnostic).toMatch(/compressed object stream/);
+  });
+
+  it('treats PDF comments as whitespace between active-content tokens', async () => {
+    const commented =
+      '3 0 obj\n<< /Type /Action /S %x\n /JavaScript /JS %y\n (app.alert(1)) >>\nendobj\n';
+    const r = await scanPdfActiveContent(pdf(HEADER, CLEAN_OBJ, commented, TRAILER));
+    expect(r.outcome).toBe('blocked');
+  });
+
+  it('ignores a stream-looking literal string inside an object', async () => {
+    const r = await scanPdfActiveContent(
+      pdf(HEADER, '1 0 obj\n<< /S ( stream\n) >>\nendobj\n', JS_ACTION, TRAILER)
+    );
+    expect(r.outcome).toBe('blocked');
+  });
+
+  it('finds /ObjStm in a padded dictionary beyond the old lookback window', async () => {
+    const r = await scanPdfActiveContent(
+      pdf(HEADER, CLEAN_OBJ, objectStreamWithJs(' '.repeat(6000)), TRAILER)
+    );
+    expect(r.outcome).toBe('blocked');
+  });
+
+  it('keeps /ObjStm state across pending-region truncation', async () => {
+    const r = await scanPdfActiveContent(
+      pdf(HEADER, CLEAN_OBJ, objectStreamWithJs(' '.repeat(8 * CHUNK + 1024)), TRAILER)
+    );
+    expect(r.outcome).toBe('blocked');
+  });
+
+  it('does not treat % inside a literal string as a line comment before stream', async () => {
+    const inner = '6 0 obj\n<< /Type /Action /S /JavaScript /JS (app.alert(1)) >>\nendobj\n';
+    const deflated = deflateSync(Buffer.from(inner, 'latin1'));
+    const stream = Buffer.concat([
+      Buffer.from(
+        `7 0 obj\n<< /Title (100% done) /Type /ObjStm /Filter /FlateDecode /Length ${deflated.length} >>\nstream\n`,
+        'latin1'
+      ),
+      deflated,
+      Buffer.from('\nendstream\nendobj\n', 'latin1'),
+    ]);
+    const r = await scanPdfActiveContent(pdf(HEADER, CLEAN_OBJ, stream, TRAILER));
+    expect(r.outcome).toBe('blocked');
+  });
+
+  it('uses /Length so a literal endstream inside stream data does not truncate the scan', async () => {
+    const r = await scanPdfActiveContent(
+      pdf(HEADER, CLEAN_OBJ, objectStreamWithLiteralEndstream(), TRAILER)
+    );
+    expect(r.outcome).toBe('blocked');
+  });
+
+  it('keeps comment state across buffer compaction on a very long line', async () => {
+    const longComment = '%' + 'A'.repeat(8 * CHUNK + 1024) + ' stream\n';
+    const r = await scanPdfActiveContent(
+      pdf(HEADER, CLEAN_OBJ, '2 0 obj\n' + longComment, JS_ACTION, '\nendstream\n', TRAILER)
+    );
+    expect(r.outcome).toBe('blocked');
+  });
+
+  it('stays linear on many non-keyword stream tokens on one line', async () => {
+    const payload =
+      '%PDF-1.7\n2 0 obj\n<< >>\n' + ' stream'.repeat(80_000) + '\nendobj\ntrailer\n%%EOF\n';
+    const started = Date.now();
+    const r = await scanPdfActiveContent(
+      files.make('many-tokens.pdf', 'application/pdf', Buffer.from(payload, 'latin1'))
+    );
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(r.outcome).toBe('clean');
+  });
+
+  it('rejects an inconclusive active-content scan when blocking is enabled', async () => {
+    const settings = {
+      defaultChoice: 'global' as const,
+      defaultMode: 'webp' as const,
+      webpQuality: 82,
+      jpegQuality: 80,
+      pngCompressionLevel: 9,
+      webpConversionEnabled: true,
+      pdfValidationEnabled: true,
+      maxSvgSizeMb: 5,
+      blockPdfActiveContent: true,
+      fileTypePolicyEnabled: true,
+      allowedFileExtensions: [...DEFAULT_ALLOWED_EXTENSIONS],
+      blockMultipleExtensions: true,
+      randomizeStoredFilenames: false,
+    };
+    const fakeStrapi = {
+      plugin: (name: string) =>
+        name === 'media-optimizer'
+          ? {
+              service: (service: string) =>
+                service === 'settings' ? { get: async () => settings } : {},
+            }
+          : undefined,
+      log: { warn: () => undefined, error: () => undefined, info: () => undefined },
+    } as never;
+    const encrypted = pdf(HEADER, CLEAN_OBJ, '8 0 obj\n<< /Encrypt 9 0 R >>\nendobj\n', TRAILER);
+    await expect(
+      processUploadFileList(encrypted, { request: { body: {} } }, fakeStrapi)
+    ).rejects.toThrow(/active-content/i);
   });
 
   it('leaves a clean PDF alone', async () => {
@@ -175,9 +293,7 @@ describe('PDF active content', () => {
   });
 
   it('does not let a comment or non-keyword stream substring hide subsequent JavaScript', async () => {
-    const withComment = await scanPdfActiveContent(
-      pdf(HEADER, '% stream\n', JS_ACTION, TRAILER)
-    );
+    const withComment = await scanPdfActiveContent(pdf(HEADER, '% stream\n', JS_ACTION, TRAILER));
     expect(withComment.outcome).toBe('blocked');
 
     const withIdentifier = await scanPdfActiveContent(

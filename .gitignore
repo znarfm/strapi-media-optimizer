@@ -149,3 +149,4 @@ coverage
 
 # Claude Code's per-machine session state (permission cache, etc.)
 .claude/
+.agents/

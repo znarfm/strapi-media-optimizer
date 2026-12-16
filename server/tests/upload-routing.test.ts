@@ -38,6 +38,9 @@ describe('isStrapiMultipartUpload', () => {
     ['/cms/api/upload', 'mounted under a base path'],
     ['/cms/upload/files', 'base path plus per-file upload'],
     ['/upload/', 'trailing slash'],
+    ['/UPLOAD', 'mixed-case route (Koa router is case-insensitive)'],
+    ['/Api/Upload', 'mixed-case content API route'],
+    ['/UPLOAD/FILES/42/REPLACE', 'mixed-case replace route'],
   ])('accepts %s (%s)', (path) => {
     expect(isStrapiMultipartUpload(uploadCtx(path))).toBe(true);
   });

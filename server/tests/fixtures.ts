@@ -99,6 +99,22 @@ export const svg = {
   xmlStylesheet: Buffer.from(
     '<?xml version="1.0"?><?xml-stylesheet href="x.xsl"?>' + SVG_OPEN + SVG_CLOSE
   ),
+  prefixedScript: Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:s_x="http://www.w3.org/2000/svg">' +
+      '<s_x:script>alert(1)</s_x:script></svg>'
+  ),
+  prefixedExternalUse: Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:s_x="http://www.w3.org/2000/svg">' +
+      '<s_x:use href="https://evil.test/x.svg#a"/></svg>'
+  ),
+  prefixedExternalLink: Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:s_x="http://www.w3.org/2000/svg">' +
+      '<s_x:link rel="stylesheet" href="https://evil.test/x.css"/></svg>'
+  ),
+  prefixedRootWithScript: Buffer.from(
+    '<s_x:svg xmlns:s_x="http://www.w3.org/2000/svg">' +
+      '<s_x:script>alert(1)</s_x:script></s_x:svg>'
+  ),
   /** Valid XML, but not an SVG — must not ride in on the .svg extension. */
   notAnSvg: Buffer.from('<?xml version="1.0"?><rows><r>1</r></rows>'),
 };

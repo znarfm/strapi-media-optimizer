@@ -8,8 +8,12 @@
  * therefore maps this error onto the HTTP response itself.
  */
 export class UploadRejectedError extends Error {
+  /** Exposed as HTTP 400 by core's error middleware when thrown from a service hook. */
+  status = 400;
+  expose = true;
+
   constructor(message: string) {
-    super(message);
+    super(toClientSafeMessage(message));
     this.name = 'UploadRejectedError';
   }
 }

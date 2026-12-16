@@ -19,7 +19,7 @@ import { readHeadBytes, readWholeUpload, resolveUploadSize, type UploadFile } fr
  */
 const DEFAULT_MAX_SVG_FILE_SIZE = 5 * 1024 * 1024;
 
-/** Shared with `isImageFile` so the two never disagree about what counts as an SVG. */
+/** MIME types treated as SVG by `isSvgFile`. */
 export const SVG_MIME_TYPES = ['image/svg+xml', 'application/svg+xml', 'text/svg+xml'];
 
 /** gzip magic — a `.svgz` is still executed by the browser but defeats text scanning. */
@@ -28,24 +28,81 @@ const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
 /** Bytes inspected when sniffing an undeclared SVG. */
 const SNIFF_BYTES = 1024;
 
-type SvgRule = { pattern: RegExp; reason: string };
+type SvgRule = {
+  pattern?: RegExp;
+  check?: (text: string) => boolean;
+  reason: string;
+};
+
+/** Full XML NCName prefix, including underscore, dot and non-ASCII letters. */
+const XML_PREFIX_SOURCE = String.raw`[A-Za-z_\u00C0-\uFFFF][A-Za-z0-9_.\-\u00B7\u00C0-\uFFFF]*:`;
+const qname = (local: string) =>
+  new RegExp(String.raw`<\s*(?:${XML_PREFIX_SOURCE})?${local}\b`, 'i');
+
+const isXmlSpace = (c: number) => c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d;
+const isXmlNameChar = (c: number) =>
+  (c >= 0x41 && c <= 0x5a) ||
+  (c >= 0x61 && c <= 0x7a) ||
+  (c >= 0x30 && c <= 0x39) ||
+  c === 0x5f ||
+  c === 0x2d ||
+  c === 0x2e ||
+  c === 0x3a ||
+  c >= 0x80;
 
 /**
- * `(?:[a-z0-9-]+:)?` on element rules catches namespace-prefixed forms such as `<svg:script>`,
- * which parse identically but slip past a bare `<script` match.
+ * Linear scan for `<use>` elements with an external href. The previous regex restarted a lazy
+ * `[^>]*?` at every `<use` token and scanned to EOF when no `>` followed, which was quadratic.
  */
+function hasExternalUseReference(text: string): boolean {
+  let pos = 0;
+  while ((pos = text.indexOf('<', pos)) !== -1) {
+    let i = pos + 1;
+    while (i < text.length && isXmlSpace(text.charCodeAt(i))) i++;
+    if (i >= text.length) return false;
+    if (text[i] === '!' || text[i] === '?' || text[i] === '/') {
+      pos = i + 1;
+      continue;
+    }
+    const nameStart = i;
+    while (i < text.length && isXmlNameChar(text.charCodeAt(i))) i++;
+    if (i === nameStart) {
+      pos = i + 1;
+      continue;
+    }
+    const qnameText = text.slice(nameStart, i);
+    const localName = qnameText.slice(qnameText.lastIndexOf(':') + 1).toLowerCase();
+    if (localName !== 'use') {
+      pos = i;
+      continue;
+    }
+    const end = text.indexOf('>', i);
+    if (end === -1) return false;
+    const tag = text.slice(i, end);
+    const href = /\b(?:[A-Za-z_][A-Za-z0-9_.-]*:)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi;
+    let match: RegExpExecArray | null;
+    while ((match = href.exec(tag))) {
+      const value = match[1] ?? match[2] ?? match[3] ?? '';
+      if (value !== '' && !value.startsWith('#')) return true;
+    }
+    pos = end + 1;
+  }
+  return false;
+}
+
 const SVG_RULES: SvgRule[] = [
-  { pattern: /<\s*(?:[a-z0-9-]+:)?script\b/i, reason: 'a script element' },
+  { pattern: qname('script'), reason: 'a script element' },
   {
-    pattern:
-      /<\s*(?:[a-z0-9-]+:)?(?:iframe|object|embed|applet|frame|frameset|foreignObject|handler|audio|video)\b/i,
+    pattern: qname(
+      '(?:iframe|object|embed|applet|frame|frameset|foreignObject|handler|audio|video)'
+    ),
     reason: 'an embedded-content element',
   },
   {
-    pattern: /<\s*(?:[a-z0-9-]+:)?(?:animate|animateTransform|animateMotion|set)\b/i,
+    pattern: qname('(?:animate|animateTransform|animateMotion|set)'),
     reason: 'a SMIL animation element (can rewrite attributes at runtime)',
   },
-  { pattern: /<\s*(?:[a-z0-9-]+:)?(?:link|meta|base)\b/i, reason: 'an external-resource element' },
+  { pattern: qname('(?:link|meta|base)'), reason: 'an external-resource element' },
   { pattern: /<\?xml-stylesheet/i, reason: 'an XML stylesheet processing instruction' },
   { pattern: /<!ENTITY/i, reason: 'a DTD entity declaration (XXE risk)' },
 
@@ -71,10 +128,8 @@ const SVG_RULES: SvgRule[] = [
   { pattern: /-moz-binding/i, reason: 'a -moz-binding CSS rule' },
 
   // Internal references start with "#"; anything else pulls in an external document.
-  // The quote is matched together with the first value character — an optional-quote group
-  // would backtrack past it and flag the legitimate `href="#id"` form.
   {
-    pattern: /<\s*(?:[a-z0-9-]+:)?use\b[^>]*?\b(?:xlink:)?href\s*=\s*(?:"[^#"]|'[^#']|[^\s>"'#])/i,
+    check: hasExternalUseReference,
     reason: 'a use element referencing an external document',
   },
 ];
@@ -173,7 +228,9 @@ export async function validateSvgFile(
     // The message covers both because this branch cannot tell them apart, and because it is now
     // reachable by ordinary non-SVG XML: `application/xml` is an accepted detection for `.svg`, so
     // an XML file wearing that extension gets here rather than being stopped by the type gate.
-    if (!/<\s*(?:[a-z0-9-]+:)?svg[\s>/]/i.test(text)) {
+    if (
+      !/<\s*(?:[A-Za-z_\u00C0-\uFFFF][A-Za-z0-9_.\-\u00B7\u00C0-\uFFFF]*:)?svg[\s>/]/i.test(text)
+    ) {
       return {
         outcome: 'invalid',
         errorMessage: `SVG rejected: no svg element was found. The file is not an SVG, or uses a text encoding that cannot be read (decoded as ${encoding}).`,
@@ -183,7 +240,10 @@ export async function validateSvgFile(
     const candidates = [text, decodeEntities(text)];
 
     for (const rule of SVG_RULES) {
-      if (candidates.some((candidate) => rule.pattern.test(candidate))) {
+      const matched = rule.pattern
+        ? candidates.some((candidate) => rule.pattern!.test(candidate))
+        : candidates.some((candidate) => rule.check!(candidate));
+      if (matched) {
         return {
           outcome: 'invalid',
           errorMessage: `SVG rejected: it contains ${rule.reason}.`,

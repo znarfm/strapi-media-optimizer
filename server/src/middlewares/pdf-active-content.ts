@@ -138,15 +138,116 @@ function decodePdfNames(text: string): string {
   );
 }
 
-/** Test one chunk of object-definition text, raw and with names decoded. */
+/**
+ * Strip PDF line comments while respecting literal and hex strings. Comments are whitespace in PDF
+ * syntax, so replacing them with spaces keeps `/S %comment\n /JavaScript` matchable instead of
+ * letting a comment split a construct past every rule.
+ */
+function stripPdfComments(text: string): string {
+  let out = '';
+  let literalDepth = 0;
+  let escaped = false;
+  let inComment = false;
+  let inHexString = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (inComment) {
+      if (c === CR || c === LF) {
+        inComment = false;
+        out += text[i];
+      } else {
+        out += ' ';
+      }
+      continue;
+    }
+    if (literalDepth > 0) {
+      out += text[i];
+      if (escaped) {
+        escaped = false;
+      } else if (c === 0x5c) {
+        escaped = true;
+      } else if (c === 0x28) {
+        literalDepth++;
+      } else if (c === 0x29) {
+        literalDepth--;
+      }
+      continue;
+    }
+    if (inHexString) {
+      out += text[i];
+      if (c === 0x3e) inHexString = false;
+      continue;
+    }
+    if (c === 0x25) {
+      inComment = true;
+      out += ' ';
+      continue;
+    }
+    if (c === 0x28) {
+      literalDepth = 1;
+      out += text[i];
+      continue;
+    }
+    if (c === 0x3c) {
+      if (text.charCodeAt(i + 1) === 0x3c) {
+        out += '<<';
+        i++;
+        continue;
+      }
+      inHexString = true;
+      out += text[i];
+      continue;
+    }
+    out += text[i];
+  }
+  return out;
+}
+
+/** Test one chunk of object-definition text, raw and with names decoded, after comment removal. */
 function matchRule(chunk: string): ActiveContentRule | null {
-  const decoded = decodePdfNames(chunk);
+  const stripped = stripPdfComments(chunk);
+  const decoded = decodePdfNames(stripped);
   for (const rule of ACTIVE_CONTENT_RULES) {
-    if (rule.pattern.test(chunk) || (decoded !== chunk && rule.pattern.test(decoded))) {
+    if (rule.pattern.test(stripped) || (decoded !== stripped && rule.pattern.test(decoded))) {
       return rule;
     }
   }
   return null;
+}
+
+const directLengthPattern = /\s+(\d+)\b(?!\s+\d+\s+R\b)/y;
+const indirectLengthPattern = /\s+\d+\s+\d+\s+R\b/y;
+
+/**
+ * Update dictionary state from a scanned object-definition region. Kept across region truncation
+ * so a padded dictionary keeps its /ObjStm and /Length flags until its stream begins.
+ */
+function updateDictionaryState(state: ScanState, decodedText: string): void {
+  const tokenPattern = /\/(?:ObjStm|Length)\b|\bendobj\b/g;
+  let match: RegExpExecArray | null;
+  while ((match = tokenPattern.exec(decodedText))) {
+    if (match[0] === 'endobj') {
+      state.currentObjStm = false;
+      state.currentStreamLength = null;
+      continue;
+    }
+    if (match[0] === '/ObjStm') {
+      state.currentObjStm = true;
+      continue;
+    }
+    const start = match.index + match[0].length;
+    directLengthPattern.lastIndex = start;
+    const direct = directLengthPattern.exec(decodedText);
+    if (direct) {
+      state.currentStreamLength = Number(direct[1]);
+      continue;
+    }
+    indirectLengthPattern.lastIndex = start;
+    if (indirectLengthPattern.exec(decodedText)) {
+      state.currentStreamLength = null;
+    }
+  }
 }
 
 /**
@@ -200,41 +301,109 @@ function isPdfStreamPrecedingByte(byte: number): boolean {
   );
 }
 
-function isInsideLineComment(buf: Buffer, pos: number): boolean {
-  for (let i = pos - 1; i >= 0; i--) {
-    const b = buf[i];
-    if (b === LF || b === CR) return false;
-    if (b === 0x25) return true; // '%'
-  }
-  return false;
+type LexState = {
+  /** Index in `pending` up to which lexical state has been consumed. */
+  pos: number;
+  literalDepth: number;
+  escaped: boolean;
+  inHexString: boolean;
+  inLineComment: boolean;
+};
+
+function freshLex(pos: number): LexState {
+  return {
+    pos,
+    literalDepth: 0,
+    escaped: false,
+    inHexString: false,
+    inLineComment: false,
+  };
 }
 
 /**
- * Find the next real `stream` keyword at or after `from`.
+ * Find the next real `stream` keyword by scanning forward with persistent PDF lexical state.
  *
- * Rejects non-keyword occurrences such as `endstream`, `(upstream)`, `/Bitstream`, or `% stream`
- * comments so they cannot switch the scanner into stream-skip mode and hide subsequent objects.
+ * This replaces the old backward line-comment scan (O(tokens * line length)) and tracks literal
+ * strings, hex strings and comments across chunks/compaction. `stream` inside a string or comment
+ * is therefore ignored, and a comment longer than the pending buffer cannot lose its state.
  */
-function indexOfStreamKeyword(buf: Buffer, from: number): number {
-  let pos = from;
-  for (;;) {
-    const at = buf.indexOf(STREAM_KEYWORD, pos, 'latin1');
-    if (at === -1) return -1;
-    if (at > 0 && !isPdfStreamPrecedingByte(buf[at - 1])) {
-      pos = at + STREAM_KEYWORD.length;
+function findNextStreamKeyword(state: ScanState, final: boolean): number {
+  const buf = state.pending;
+  const len = buf.length;
+  const lex = state.lex;
+  const start = lex.pos;
+  const tailReserve = final ? 0 : STREAM_KEYWORD.length + 1;
+  const limit = final ? len : Math.max(start, len - tailReserve);
+  let i = start;
+
+  while (i < limit) {
+    const b = buf[i];
+
+    if (lex.inLineComment) {
+      if (b === CR || b === LF) lex.inLineComment = false;
+      i++;
       continue;
     }
-    if (isInsideLineComment(buf, at)) {
-      pos = at + STREAM_KEYWORD.length;
+
+    if (lex.literalDepth > 0) {
+      if (lex.escaped) {
+        lex.escaped = false;
+      } else if (b === 0x5c) {
+        lex.escaped = true;
+      } else if (b === 0x28) {
+        lex.literalDepth++;
+      } else if (b === 0x29) {
+        lex.literalDepth--;
+      }
+      i++;
       continue;
     }
-    const after = at + STREAM_KEYWORD.length;
-    if (after < buf.length && buf[after] !== CR && buf[after] !== LF) {
-      pos = after;
+
+    if (lex.inHexString) {
+      if (b === 0x3e) lex.inHexString = false;
+      i++;
       continue;
     }
-    return at;
+
+    if (b === 0x25) {
+      lex.inLineComment = true;
+      i++;
+      continue;
+    }
+    if (b === 0x28) {
+      lex.literalDepth = 1;
+      i++;
+      continue;
+    }
+    if (b === 0x3c) {
+      if (i + 1 < len && buf[i + 1] === 0x3c) {
+        i += 2;
+        continue;
+      }
+      if (i + 1 >= len && !final) break;
+      lex.inHexString = true;
+      i++;
+      continue;
+    }
+
+    if (
+      b === 0x73 &&
+      i + STREAM_KEYWORD.length <= len &&
+      buf.toString('latin1', i, i + STREAM_KEYWORD.length) === STREAM_KEYWORD
+    ) {
+      const before = i > 0 ? buf[i - 1] : null;
+      const afterIndex = i + STREAM_KEYWORD.length;
+      const after = afterIndex < len ? buf[afterIndex] : null;
+      if ((before === null || isPdfStreamPrecedingByte(before)) && (after === CR || after === LF)) {
+        lex.pos = i;
+        return i;
+      }
+    }
+    i++;
   }
+
+  lex.pos = i;
+  return -1;
 }
 
 type ScanState = {
@@ -245,8 +414,13 @@ type ScanState = {
   regionStart: number;
   /** Search position; never behind `regionStart`. */
   cursor: number;
-  /** Set by `scanObjectRegion`: the dictionary just read declares `/ObjStm`. */
-  lastRegionWasObjStm: boolean;
+  /** Lexical state for finding `stream` outside strings and comments. */
+  lex: LexState;
+  /** Set by dictionary tokens seen since the last endobj/stream. */
+  currentObjStm: boolean;
+  currentStreamLength: number | null;
+  /** Remaining body bytes when the stream dictionary has a direct /Length. */
+  streamBytesRemaining: number | null;
   /** The stream being skipped is an /ObjStm, so its body must be inflated and scanned. */
   inObjStm: boolean;
   objStmInput: Buffer[];
@@ -270,7 +444,10 @@ export async function scanPdfActiveContent(file: UploadFile): Promise<PdfActiveC
     pending: Buffer.alloc(0),
     regionStart: 0,
     cursor: 0,
-    lastRegionWasObjStm: false,
+    lex: freshLex(0),
+    currentObjStm: false,
+    currentStreamLength: null,
+    streamBytesRemaining: null,
     inObjStm: false,
     objStmInput: [],
     objStmInputBytes: 0,
@@ -324,6 +501,7 @@ function compact(state: ScanState) {
   state.pending = Buffer.from(state.pending.subarray(dropTo));
   state.regionStart -= dropTo;
   state.cursor -= dropTo;
+  state.lex.pos = Math.max(0, state.lex.pos - dropTo);
 }
 
 /**
@@ -336,14 +514,10 @@ function compact(state: ScanState) {
 async function advance(state: ScanState, atEof: boolean): Promise<PdfActiveContentScan | null> {
   for (;;) {
     if (state.mode === 'objects') {
-      const keywordAt = indexOfStreamKeyword(state.pending, state.cursor);
+      const keywordAt = findNextStreamKeyword(state, atEof);
 
       if (keywordAt === -1) {
-        // Resume just far enough back that a keyword split across chunks is still found.
-        state.cursor = Math.max(
-          state.regionStart,
-          state.pending.length - (STREAM_KEYWORD.length - 1)
-        );
+        state.cursor = state.lex.pos;
 
         const regionLength = state.pending.length - state.regionStart;
         if (atEof || regionLength > MAX_PENDING_OBJECT_BYTES) {
@@ -353,9 +527,10 @@ async function advance(state: ScanState, atEof: boolean): Promise<PdfActiveConte
           if (atEof) {
             state.regionStart = state.pending.length;
             state.cursor = state.pending.length;
+            state.lex.pos = state.pending.length;
           } else {
             // Keep a lookback window: the rules span tens of bytes, so a DICT_LOOKBACK overlap
-            // cannot hide a match, and the window doubles as dictionary context for `/ObjStm`.
+            // cannot hide a match, and the window doubles as dictionary context.
             state.regionStart = Math.max(0, state.pending.length - DICT_LOOKBACK);
             state.cursor = Math.max(state.regionStart, state.cursor);
           }
@@ -376,21 +551,62 @@ async function advance(state: ScanState, atEof: boolean): Promise<PdfActiveConte
       if (state.pending[bodyStart] === CR) bodyStart++;
       if (state.pending[bodyStart] === LF) bodyStart++;
 
-      state.inObjStm = state.lastRegionWasObjStm;
+      const streamLength = state.currentStreamLength;
+      state.inObjStm = state.currentObjStm;
+      state.currentObjStm = false;
+      state.currentStreamLength = null;
+      state.streamBytesRemaining = streamLength;
       state.objStmInput = [];
       state.objStmInputBytes = 0;
       state.objStmOverflowed = false;
       state.mode = 'stream';
       state.regionStart = bodyStart;
       state.cursor = bodyStart;
+      state.lex = freshLex(bodyStart);
       continue;
     }
 
-    // --- stream mode: skip the body, capturing it only when it is an object stream ---
+    // Prefer the dictionary's declared /Length. Raw `endstream` search stops at the first matching
+    // bytes inside compressed data, truncating object streams and hiding their contents.
+    if (state.streamBytesRemaining !== null) {
+      const available = state.pending.length - state.cursor;
+      if (available > 0) {
+        const take = Math.min(available, state.streamBytesRemaining);
+        const end = state.cursor + take;
+        if (state.inObjStm) {
+          collectObjStm(state, state.pending.subarray(state.cursor, end));
+        }
+        state.cursor = end;
+        state.regionStart = end;
+        state.streamBytesRemaining -= take;
+
+        if (state.streamBytesRemaining === 0) {
+          state.streamBytesRemaining = null;
+          const hit = await flushObjStm(state);
+          if (hit) return hit;
+          state.mode = 'objects';
+          state.lex = freshLex(end);
+          state.regionStart = end;
+          state.cursor = end;
+          continue;
+        }
+      }
+      if (atEof && state.streamBytesRemaining > 0) {
+        if (state.inObjStm) {
+          state.inObjStm = false;
+          state.objStmInput = [];
+          state.objStmInputBytes = 0;
+          state.undecompressed++;
+        }
+        state.streamBytesRemaining = null;
+      }
+      return null;
+    }
+
+    // --- stream mode without a direct /Length: skip the body, capturing object streams ---
     const endAt = state.pending.indexOf(END_STREAM_KEYWORD, state.cursor, 'latin1');
 
     if (endAt === -1) {
-      // Everything but a possible split keyword can be released.
       const consumableEnd = atEof
         ? state.pending.length
         : Math.max(state.regionStart, state.pending.length - (END_STREAM_KEYWORD.length - 1));
@@ -404,7 +620,6 @@ async function advance(state: ScanState, atEof: boolean): Promise<PdfActiveConte
       state.cursor = state.regionStart;
 
       if (atEof) {
-        // Unterminated stream. Inflate what was captured rather than discarding it.
         const hit = await flushObjStm(state);
         if (hit) return hit;
         state.mode = 'objects';
@@ -421,6 +636,7 @@ async function advance(state: ScanState, atEof: boolean): Promise<PdfActiveConte
     state.mode = 'objects';
     state.regionStart = endAt + END_STREAM_KEYWORD.length;
     state.cursor = state.regionStart;
+    state.lex = freshLex(state.regionStart);
   }
 }
 
@@ -429,20 +645,24 @@ async function advance(state: ScanState, atEof: boolean): Promise<PdfActiveConte
  * dictionary declares `/ObjStm` so the stream that follows is inflated.
  */
 function scanObjectRegion(state: ScanState, end: number): PdfActiveContentScan | null {
-  if (end <= state.regionStart) {
-    state.lastRegionWasObjStm = false;
-    return null;
-  }
+  if (end <= state.regionStart) return null;
 
   const text = state.pending.toString('latin1', state.regionStart, end);
-  const rule = matchRule(text);
+  const stripped = stripPdfComments(text);
+  const decoded = decodePdfNames(stripped);
+  const rule = matchStrippedObjectRules(stripped, decoded);
   if (rule) return blocked(rule, 'an object definition');
-  const decoded = decodePdfNames(text);
   if (!state.encrypted && /\/Encrypt\b/.test(decoded)) state.encrypted = true;
+  updateDictionaryState(state, decoded);
+  return null;
+}
 
-  state.lastRegionWasObjStm = /\/ObjStm\b/.test(
-    decoded.length > DICT_LOOKBACK ? decoded.slice(-DICT_LOOKBACK) : decoded
-  );
+function matchStrippedObjectRules(stripped: string, decoded: string): ActiveContentRule | null {
+  for (const rule of ACTIVE_CONTENT_RULES) {
+    if (rule.pattern.test(stripped) || (decoded !== stripped && rule.pattern.test(decoded))) {
+      return rule;
+    }
+  }
   return null;
 }
 

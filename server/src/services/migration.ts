@@ -10,6 +10,7 @@ import {
   type ListObjectsV2CommandOutput,
 } from '@aws-sdk/client-s3';
 import { FILE_MODEL_UID } from '../constants';
+import { resolveUploadLimit } from '../middlewares/upload-size';
 
 /** S3 CopyObject expects the source key segments URI-encoded (bucket name as-is). */
 function encodeS3CopySource(bucket: string, key: string): string {
@@ -104,23 +105,48 @@ function s3ClientForRegion(region: string, credentials: ExplicitS3Creds): S3Clie
  * chunk is smaller than 8192 bytes ("Only the last chunk is allowed…"). Buffering the
  * GetObject payload avoids that (fine for typical Strapi media; cross-account path only).
  */
-async function s3GetObjectBodyToBuffer(body: unknown): Promise<Buffer> {
+export async function s3GetObjectBodyToBuffer(
+  body: unknown,
+  maxBytes: number,
+  declaredLength?: number
+): Promise<Buffer> {
   if (body == null) {
     throw new Error('S3 GetObject returned an empty body.');
+  }
+  if (typeof declaredLength === 'number' && declaredLength > maxBytes) {
+    throw new Error('S3 object exceeds the maximum allowed size.');
+  }
+  const accept = (chunk: Buffer | Uint8Array | string, chunks: Buffer[], total: number) => {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    const nextTotal = total + buf.length;
+    if (nextTotal > maxBytes) throw new Error('S3 object exceeds the maximum allowed size.');
+    chunks.push(buf);
+    return nextTotal;
+  };
+  if (Buffer.isBuffer(body)) {
+    if (body.length > maxBytes) throw new Error('S3 object exceeds the maximum allowed size.');
+    return body;
+  }
+  if (body instanceof Uint8Array) {
+    if (body.byteLength > maxBytes) throw new Error('S3 object exceeds the maximum allowed size.');
+    return Buffer.from(body);
+  }
+  if (Symbol.asyncIterator in (body as object)) {
+    const stream = body as AsyncIterable<Buffer | Uint8Array | string>;
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of stream) {
+      total = accept(chunk, chunks, total);
+    }
+    return Buffer.concat(chunks, total);
   }
   const maybeSdk = body as { transformToByteArray?: () => Promise<Uint8Array> };
   if (typeof maybeSdk.transformToByteArray === 'function') {
     const bytes = await maybeSdk.transformToByteArray();
+    if (bytes.byteLength > maxBytes) throw new Error('S3 object exceeds the maximum allowed size.');
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
-  if (Buffer.isBuffer(body)) return body;
-  if (body instanceof Uint8Array) return Buffer.from(body);
-  const stream = body as AsyncIterable<Buffer | Uint8Array | string>;
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-  return Buffer.concat(chunks);
+  throw new Error('S3 GetObject body is not a readable stream.');
 }
 
 export type S3ClientsContext = {
@@ -423,7 +449,12 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
             const getResp = await listClient.send(
               new GetObjectCommand({ Bucket: input.sourceBucket, Key: firstKey })
             );
-            const buf = await s3GetObjectBodyToBuffer(getResp.Body);
+            const maxBytes = resolveUploadLimit(strapi).bytes;
+            const buf = await s3GetObjectBodyToBuffer(
+              getResp.Body,
+              maxBytes,
+              typeof getResp.ContentLength === 'number' ? getResp.ContentLength : undefined
+            );
             await copyClient.send(
               new PutObjectCommand({
                 Bucket: input.destBucket,
@@ -506,6 +537,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
     const contents = list.Contents ?? [];
     const copied: string[] = [];
+    const maxObjectBytes = resolveUploadLimit(strapi).bytes;
 
     for (const obj of contents) {
       if (!obj.Key) continue;
@@ -514,10 +546,17 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
       if (separateDestCreds) {
         // Cross-account: download with source creds, upload with dest creds (buffer for SDK signing)
+        if (typeof obj.Size === 'number' && obj.Size > maxObjectBytes) {
+          throw new Error(`S3 object "${obj.Key}" exceeds the maximum allowed size.`);
+        }
         const getResp = await listClient.send(
           new GetObjectCommand({ Bucket: input.sourceBucket, Key: obj.Key })
         );
-        const buf = await s3GetObjectBodyToBuffer(getResp.Body);
+        const buf = await s3GetObjectBodyToBuffer(
+          getResp.Body,
+          maxObjectBytes,
+          typeof getResp.ContentLength === 'number' ? getResp.ContentLength : undefined
+        );
         await copyClient.send(
           new PutObjectCommand({
             Bucket: input.destBucket,

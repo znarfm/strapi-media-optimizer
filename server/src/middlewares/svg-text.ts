@@ -73,8 +73,12 @@ export function decodeSvgText(raw: Buffer): DecodedSvgText {
   return { text: raw.toString('utf-8'), encoding: 'utf-8' };
 }
 
-/** Matches an `<svg>` open tag, optionally namespace-prefixed. */
-const SVG_ELEMENT = /^<\s*(?:[a-z0-9-]+:)?svg[\s>/]/i;
+/**
+ * XML QName prefix with the full NCName character set. Underscore, dot and non-ASCII letters are
+ * valid in prefixes; restricting to [a-z0-9-] lets `<s_x:script>` pass as ordinary text.
+ */
+export const SVG_ELEMENT =
+  /^<\s*(?:[A-Za-z_\u00C0-\uFFFF][A-Za-z0-9_.\-\u00B7\u00C0-\uFFFF]*:)?svg[\s>/]/i;
 
 /**
  * True when `<svg>` is the document's **root element**, skipping any XML declaration, doctype

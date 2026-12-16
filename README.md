@@ -8,7 +8,7 @@ Built on top of [strapi-plugin-media-webp-convertor](https://github.com/giri943/
 
 - **Set-and-forget optimization** — Converts raster uploads to WebP (or compresses in original format) before storage.
 - **Per-upload override modal** — Switch any image between `Global`, `Original`, or `Custom` (format, quality/compression, aspect-ratio resize) at upload time.
-- **Upload security** — Default-deny extension allow-list, magic-byte content verification, polyglot/executable blocking, and SVG/PDF active-content scanning.
+- **Upload security** — Default-deny extension allow-list, magic-byte content verification, polyglot/executable blocking, and SVG/PDF active-content scanning. SVG files are validated and kept as SVG; raster images are converted to WebP.
 - **Convert existing** — Bulk-convert non-WebP library assets in place with search, type filter, and savings summary.
 - **Migration helpers** — Local → S3 upload, DB URL prefix rewrite, and S3 batch copy/delete.
 
