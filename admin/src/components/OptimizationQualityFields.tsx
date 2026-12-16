@@ -91,9 +91,15 @@ export const OptimizationQualityFields = ({
               min={0}
               max={9}
               value={value.pngCompressionLevel}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                onChange({ pngCompressionLevel: Number(e.target.value) })
-              }
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                if (e.target.value === '') {
+                  return;
+                }
+                const next = Number(e.target.value);
+                if (Number.isFinite(next)) {
+                  onChange({ pngCompressionLevel: Math.min(9, Math.max(0, Math.round(next))) });
+                }
+              }}
               disabled={disabled}
             />
           </Field.Root>

@@ -171,10 +171,10 @@ export const registerAsset = (
 };
 
 export const isOptimizableImageFile = (file: File) => {
-  if (file.type && /^image\/(jpeg|jpg|png|webp|gif|bmp|tiff|avif|heic|heif)$/i.test(file.type)) {
+  if (file.type && /^image\/(jpeg|jpg|png|webp|gif|bmp|tiff|heic|heif)$/i.test(file.type)) {
     return true;
   }
-  return /\.(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)$/i.test(file.name);
+  return /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)$/i.test(file.name);
 };
 
 export const openStagedUploadModal = (
@@ -367,6 +367,7 @@ export const clearUploadSession = () => {
   }
 
   assetPreferencesById.clear();
+  assetPreferencesByFileKey.clear();
   assetNamesById.clear();
   assetDimensionsById.clear();
   cards = [];

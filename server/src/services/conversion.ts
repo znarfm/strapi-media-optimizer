@@ -322,7 +322,9 @@ async function toWebPBuffer(
   quality: number,
   lossless = false
 ): Promise<Buffer> {
-  const pipeline = getSharp(strapi)(buffer, { failOn: 'error', animated: true }).rotate();
+  const pipeline = getSharp(strapi)(buffer, { failOn: 'error', animated: true })
+    .rotate()
+    .keepIccProfile();
   return lossless
     ? pipeline.webp({ lossless: true }).toBuffer()
     : pipeline.webp({ quality }).toBuffer();
@@ -331,6 +333,8 @@ async function toWebPBuffer(
 function swapToWebpName(name: string): string {
   return name.replace(/\.[^.]+$/, '') + '.webp';
 }
+
+let batchConversionRunning = false;
 
 export default ({ strapi }: { strapi: Core.Strapi }) => {
   function getPublicDir(): string {
@@ -393,6 +397,19 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
     },
 
     async convertBatch(fileIds: number[], quality: number, losslessMimes: string[] = []) {
+      if (batchConversionRunning) {
+        throw new Error('A bulk conversion batch is already running on this instance.');
+      }
+      batchConversionRunning = true;
+      try {
+        return await runConvertBatch(fileIds, quality, losslessMimes);
+      } finally {
+        batchConversionRunning = false;
+      }
+    },
+  };
+
+  async function runConvertBatch(fileIds: number[], quality: number, losslessMimes: string[]) {
       const provider = getProvider();
       const publicDir = getPublicDir();
       const maxRemoteBytes = resolveUploadLimit(strapi).bytes;
@@ -533,6 +550,5 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
         newKB: totalNewKB,
         savedKB: totalOriginalKB - totalNewKB,
       };
-    },
-  };
+    }
 };

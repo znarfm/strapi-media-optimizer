@@ -44,13 +44,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       jpegQuality?: number;
       pngCompressionLevel?: number;
       webpConversionEnabled?: boolean;
-      pdfValidationEnabled?: boolean;
-      maxSvgSizeMb?: number;
-      blockPdfActiveContent?: boolean;
-      fileTypePolicyEnabled?: boolean;
-      allowedFileExtensions?: string[];
-      blockMultipleExtensions?: boolean;
-      randomizeStoredFilenames?: boolean;
+      convertAnimatedGifs?: boolean;
     };
     const data = await strapi.plugin(PLUGIN_NAME).service('settings').set({
       defaultChoice: body.defaultChoice,
@@ -59,13 +53,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       jpegQuality: body.jpegQuality,
       pngCompressionLevel: body.pngCompressionLevel,
       webpConversionEnabled: body.webpConversionEnabled,
-      pdfValidationEnabled: body.pdfValidationEnabled,
-      maxSvgSizeMb: body.maxSvgSizeMb,
-      blockPdfActiveContent: body.blockPdfActiveContent,
-      fileTypePolicyEnabled: body.fileTypePolicyEnabled,
-      allowedFileExtensions: body.allowedFileExtensions,
-      blockMultipleExtensions: body.blockMultipleExtensions,
-      randomizeStoredFilenames: body.randomizeStoredFilenames,
+      convertAnimatedGifs: body.convertAnimatedGifs,
     });
     ctx.body = { data };
   },

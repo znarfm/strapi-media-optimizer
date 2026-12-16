@@ -7,12 +7,6 @@ import {
   type OptimizationChoice,
   type OptimizationMode,
 } from '../constants';
-import {
-  DEFAULT_ALLOWED_EXTENSIONS,
-  SUPPORTED_EXTENSIONS,
-  SUPPORTED_EXTENSION_GROUPS,
-  normaliseAllowedExtensions,
-} from '../middlewares/file-type-policy';
 
 export type PluginSettings = {
   defaultChoice: OptimizationChoice;
@@ -21,17 +15,7 @@ export type PluginSettings = {
   jpegQuality: number;
   pngCompressionLevel: number;
   webpConversionEnabled: boolean;
-  pdfValidationEnabled: boolean;
-  /**
-   * The only size setting the plugin owns. Everything else defers to the host's upload limit;
-   * this exists because SVG scanning matches against the whole decoded document.
-   */
-  maxSvgSizeMb: number;
-  blockPdfActiveContent: boolean;
-  fileTypePolicyEnabled: boolean;
-  allowedFileExtensions: string[];
-  blockMultipleExtensions: boolean;
-  randomizeStoredFilenames: boolean;
+  convertAnimatedGifs: boolean;
 };
 
 const DEFAULTS: PluginSettings = {
@@ -41,16 +25,7 @@ const DEFAULTS: PluginSettings = {
   jpegQuality: 80,
   pngCompressionLevel: 9,
   webpConversionEnabled: true,
-  pdfValidationEnabled: true,
-  maxSvgSizeMb: 5,
-  blockPdfActiveContent: true,
-  fileTypePolicyEnabled: true,
-  allowedFileExtensions: [...DEFAULT_ALLOWED_EXTENSIONS],
-  blockMultipleExtensions: true,
-  // Off by default: it changes stored URLs and drops the uploader's filename from the media
-  // library, which is a workflow decision rather than a security default. Strapi already appends
-  // 10 random hex characters to every stored name, so URLs are not guessable without it.
-  randomizeStoredFilenames: false,
+  convertAnimatedGifs: false,
 };
 
 /**
@@ -58,8 +33,6 @@ const DEFAULTS: PluginSettings = {
  * server clamp cannot drift apart.
  */
 export const SETTINGS_LIMITS = {
-  minSvgSizeMb: 1,
-  maxSvgSizeMb: 50,
   minWebpQuality: 1,
   maxWebpQuality: 100,
   minJpegQuality: 1,
@@ -68,11 +41,6 @@ export const SETTINGS_LIMITS = {
   maxPngCompressionLevel: 9,
   optimizationChoices: OPTIMIZATION_CHOICES,
   optimizationModes: OPTIMIZATION_MODES,
-  /** Every extension the plugin can content-verify — the allow-list may not exceed this. */
-  supportedFileExtensions: SUPPORTED_EXTENSIONS,
-  /** The same set, grouped, so the admin form does not keep its own copy. */
-  supportedFileExtensionGroups: SUPPORTED_EXTENSION_GROUPS,
-  defaultFileExtensions: DEFAULT_ALLOWED_EXTENSIONS,
 } as const;
 
 function clampQuality(q: unknown, fallback = DEFAULTS.webpQuality): number {
@@ -116,15 +84,6 @@ function normaliseMode(mode: unknown, fallback: OptimizationMode): OptimizationM
   return fallback;
 }
 
-function clampSvgSize(mb: unknown): number {
-  const n = typeof mb === 'number' ? mb : Number(mb);
-  if (Number.isNaN(n)) return DEFAULTS.maxSvgSizeMb;
-  return Math.min(
-    SETTINGS_LIMITS.maxSvgSizeMb,
-    Math.max(SETTINGS_LIMITS.minSvgSizeMb, Math.round(n))
-  );
-}
-
 export default ({ strapi }: { strapi: Core.Strapi }) => {
   const getStore = () =>
     strapi.store({ type: 'plugin', name: PLUGIN_NAME, key: SETTINGS_STORE_KEY });
@@ -163,36 +122,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
           DEFAULTS.pngCompressionLevel
       ),
       webpConversionEnabled,
-      pdfValidationEnabled:
-        typeof stored?.pdfValidationEnabled === 'boolean'
-          ? stored.pdfValidationEnabled
-          : (configDefaults.pdfValidationEnabled ?? DEFAULTS.pdfValidationEnabled),
-      maxSvgSizeMb: clampSvgSize(
-        stored?.maxSvgSizeMb ?? configDefaults.maxSvgSizeMb ?? DEFAULTS.maxSvgSizeMb
-      ),
-      blockPdfActiveContent:
-        typeof stored?.blockPdfActiveContent === 'boolean'
-          ? stored.blockPdfActiveContent
-          : (configDefaults.blockPdfActiveContent ?? DEFAULTS.blockPdfActiveContent),
-      fileTypePolicyEnabled:
-        typeof stored?.fileTypePolicyEnabled === 'boolean'
-          ? stored.fileTypePolicyEnabled
-          : (configDefaults.fileTypePolicyEnabled ?? DEFAULTS.fileTypePolicyEnabled),
-      // Normalised on the way out as well as in: settings written by an older build, or edited
-      // directly in the store, must never widen the policy to a type we cannot verify.
-      allowedFileExtensions: normaliseAllowedExtensions(
-        stored?.allowedFileExtensions ??
-          configDefaults.allowedFileExtensions ??
-          DEFAULTS.allowedFileExtensions
-      ),
-      blockMultipleExtensions:
-        typeof stored?.blockMultipleExtensions === 'boolean'
-          ? stored.blockMultipleExtensions
-          : (configDefaults.blockMultipleExtensions ?? DEFAULTS.blockMultipleExtensions),
-      randomizeStoredFilenames:
-        typeof stored?.randomizeStoredFilenames === 'boolean'
-          ? stored.randomizeStoredFilenames
-          : (configDefaults.randomizeStoredFilenames ?? DEFAULTS.randomizeStoredFilenames),
+      convertAnimatedGifs:
+        typeof stored?.convertAnimatedGifs === 'boolean'
+          ? stored.convertAnimatedGifs
+          : (configDefaults.convertAnimatedGifs ?? DEFAULTS.convertAnimatedGifs),
     };
   }
 
@@ -241,34 +174,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             ? clampPngCompression(partial.pngCompressionLevel, current.pngCompressionLevel)
             : current.pngCompressionLevel,
         webpConversionEnabled,
-        pdfValidationEnabled:
-          partial.pdfValidationEnabled !== undefined
-            ? Boolean(partial.pdfValidationEnabled)
-            : current.pdfValidationEnabled,
-        maxSvgSizeMb:
-          partial.maxSvgSizeMb !== undefined
-            ? clampSvgSize(partial.maxSvgSizeMb)
-            : current.maxSvgSizeMb,
-        blockPdfActiveContent:
-          partial.blockPdfActiveContent !== undefined
-            ? Boolean(partial.blockPdfActiveContent)
-            : current.blockPdfActiveContent,
-        fileTypePolicyEnabled:
-          partial.fileTypePolicyEnabled !== undefined
-            ? Boolean(partial.fileTypePolicyEnabled)
-            : current.fileTypePolicyEnabled,
-        allowedFileExtensions:
-          partial.allowedFileExtensions !== undefined
-            ? normaliseAllowedExtensions(partial.allowedFileExtensions)
-            : current.allowedFileExtensions,
-        blockMultipleExtensions:
-          partial.blockMultipleExtensions !== undefined
-            ? Boolean(partial.blockMultipleExtensions)
-            : current.blockMultipleExtensions,
-        randomizeStoredFilenames:
-          partial.randomizeStoredFilenames !== undefined
-            ? Boolean(partial.randomizeStoredFilenames)
-            : current.randomizeStoredFilenames,
+        convertAnimatedGifs:
+          partial.convertAnimatedGifs !== undefined
+            ? Boolean(partial.convertAnimatedGifs)
+            : current.convertAnimatedGifs,
       };
       await getStore().set({ value: next });
       return next;
@@ -277,7 +186,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
     async ensureDefaults(): Promise<void> {
       const existing = await getStore().get({});
       if (existing == null) {
-        await getStore().set({ value: DEFAULTS });
+        const initial = await get();
+        await getStore().set({ value: initial });
       }
     },
   };

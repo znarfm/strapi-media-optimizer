@@ -1,7 +1,6 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { installUploadServiceGuard } from '../src/upload-service-guard';
 import { UploadRejectedError } from '../src/middlewares/upload-rejection';
-import { DEFAULT_ALLOWED_EXTENSIONS } from '../src/middlewares/file-type-policy';
 import * as fx from './fixtures';
 
 const files = fx.createFileFactory();
@@ -14,13 +13,7 @@ const settings = {
   jpegQuality: 80,
   pngCompressionLevel: 9,
   webpConversionEnabled: true,
-  pdfValidationEnabled: true,
-  maxSvgSizeMb: 5,
-  blockPdfActiveContent: true,
-  fileTypePolicyEnabled: true,
-  allowedFileExtensions: [...DEFAULT_ALLOWED_EXTENSIONS],
-  blockMultipleExtensions: true,
-  randomizeStoredFilenames: false,
+  convertAnimatedGifs: false,
 };
 
 function makeFakeStrapi(uploadService: Record<string, unknown>) {
@@ -48,27 +41,26 @@ function makeFakeStrapi(uploadService: Record<string, unknown>) {
 }
 
 describe('upload service guard', () => {
-  it('validates uploads before delegating to the core upload service', async () => {
+  it('optimizes raster images and passes non-images through before delegating', async () => {
     const originalUpload = vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'ok');
     const uploadService = { upload: originalUpload };
-    const { strapi, logs } = makeFakeStrapi(uploadService);
+    const { strapi } = makeFakeStrapi(uploadService);
     installUploadServiceGuard(strapi);
     const guarded = uploadService as any;
 
-    const bad = files.make('evil.svg', 'image/svg+xml', fx.svg.script);
+    const badWebp = files.make('fake.webp', 'image/webp', Buffer.from('not-a-webp'));
     await expect(
-      guarded.upload({ data: { fileInfo: [{ name: 'evil.svg' }] }, files: [bad] })
+      guarded.upload({ data: { fileInfo: [{ name: 'fake.webp' }] }, files: [badWebp] })
     ).rejects.toBeInstanceOf(UploadRejectedError);
     expect(originalUpload).not.toHaveBeenCalled();
 
-    const clean = files.make('notes.csv', 'text/csv', fx.CSV);
+    const csv = files.make('notes.csv', 'text/csv', fx.CSV);
     const result = await guarded.upload({
       data: { fileInfo: [{ name: 'notes.csv' }] },
-      files: [clean],
+      files: [csv],
     });
     expect(result).toBe('ok');
     expect(originalUpload).toHaveBeenCalledTimes(1);
-    expect(logs.warn).toHaveBeenCalled();
   });
 
   it('validates replacements before delegating', async () => {
@@ -81,25 +73,10 @@ describe('upload service guard', () => {
     installUploadServiceGuard(strapi);
     const guarded = uploadService as any;
 
-    const bad = files.make('evil.svg', 'image/svg+xml', fx.svg.script);
-    await expect(guarded.replace(1, { data: { fileInfo: {} }, file: bad })).rejects.toBeInstanceOf(
-      UploadRejectedError
-    );
+    const badWebp = files.make('fake.webp', 'image/webp', Buffer.from('not-a-webp'));
+    await expect(
+      guarded.replace(1, { data: { fileInfo: {} }, file: badWebp })
+    ).rejects.toBeInstanceOf(UploadRejectedError);
     expect(originalReplace).not.toHaveBeenCalled();
-  });
-
-  it('escapes control characters in rejected filenames written to logs', async () => {
-    const originalUpload = vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'ok');
-    const uploadService = { upload: originalUpload };
-    const { strapi, logs } = makeFakeStrapi(uploadService);
-    installUploadServiceGuard(strapi);
-    const guarded = uploadService as any;
-    const bad = files.make('bad\nname.exe', 'application/octet-stream', fx.WINDOWS_EXE);
-    await expect(guarded.upload({ data: { fileInfo: [] }, files: [bad] })).rejects.toBeInstanceOf(
-      UploadRejectedError
-    );
-    const messages = logs.warn.mock.calls.map((c) => String(c[0]));
-    expect(messages.join('\n')).not.toContain('bad\nname');
-    expect(messages.join('\n')).toContain('\\u000a');
   });
 });

@@ -50,13 +50,7 @@ export type PluginSettings = {
   jpegQuality: number;
   pngCompressionLevel: number;
   webpConversionEnabled: boolean;
-  pdfValidationEnabled: boolean;
-  maxSvgSizeMb: number;
-  blockPdfActiveContent: boolean;
-  fileTypePolicyEnabled: boolean;
-  allowedFileExtensions: string[];
-  blockMultipleExtensions: boolean;
-  randomizeStoredFilenames: boolean;
+  convertAnimatedGifs: boolean;
 };
 
 /**
@@ -69,40 +63,23 @@ export type UploadLimitInfo = {
   source: string;
 };
 
-export type SupportedExtensionGroup = {
-  group: 'image' | 'document' | 'video' | 'audio';
-  label: string;
-  extensions: string[];
-};
-
 /** Accepted ranges, supplied by the server so the form never validates against a stale copy. */
 export type SettingsLimits = {
-  minSvgSizeMb: number;
-  maxSvgSizeMb: number;
   minWebpQuality: number;
   maxWebpQuality: number;
   minJpegQuality: number;
   maxJpegQuality: number;
   minPngCompressionLevel: number;
   maxPngCompressionLevel: number;
-  /** Every extension the server can content-verify. The allow-list cannot exceed this. */
-  supportedFileExtensions: string[];
-  supportedFileExtensionGroups: SupportedExtensionGroup[];
-  defaultFileExtensions: string[];
 };
 
 const FALLBACK_LIMITS: SettingsLimits = {
-  minSvgSizeMb: 1,
-  maxSvgSizeMb: 50,
   minWebpQuality: 1,
   maxWebpQuality: 100,
   minJpegQuality: 1,
   maxJpegQuality: 100,
   minPngCompressionLevel: 0,
   maxPngCompressionLevel: 9,
-  supportedFileExtensions: [],
-  supportedFileExtensionGroups: [],
-  defaultFileExtensions: [],
 };
 
 export async function getSettings(): Promise<{

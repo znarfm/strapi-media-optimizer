@@ -7,7 +7,6 @@ import {
 } from '../src/middlewares/upload-preferences';
 import { isImageFile, optimizeRasterUpload } from '../src/middlewares/upload-transform-helpers';
 import type { PluginSettings } from '../src/services/settings';
-import { DEFAULT_ALLOWED_EXTENSIONS } from '../src/middlewares/file-type-policy';
 import * as fx from './fixtures';
 
 const files = fx.createFileFactory();
@@ -20,13 +19,7 @@ const baseSettings: PluginSettings = {
   jpegQuality: 80,
   pngCompressionLevel: 9,
   webpConversionEnabled: true,
-  pdfValidationEnabled: true,
-  maxSvgSizeMb: 5,
-  blockPdfActiveContent: true,
-  fileTypePolicyEnabled: true,
-  allowedFileExtensions: [...DEFAULT_ALLOWED_EXTENSIONS],
-  blockMultipleExtensions: true,
-  randomizeStoredFilenames: false,
+  convertAnimatedGifs: false,
 };
 
 describe('extractFilePreference', () => {
@@ -437,8 +430,8 @@ describe('optimizeRasterUpload', () => {
       .gif({ delay: [100, 100, 100] })
       .toBuffer();
 
-    const file = files.make('anim.gif', 'image/gif', gifBuf);
-    await optimizeRasterUpload(fakeStrapi, file, 'webp', {
+    const skippedFile = files.make('anim-skip.gif', 'image/gif', gifBuf);
+    await optimizeRasterUpload(fakeStrapi, skippedFile, 'webp', {
       mode: 'webp',
       webpQuality: 80,
       jpegQuality: 80,
@@ -446,6 +439,24 @@ describe('optimizeRasterUpload', () => {
       maxWidth: 20,
       maxHeight: 0,
     });
+    expect(skippedFile.mimetype).toBe('image/gif');
+    expect(skippedFile.originalFilename).toBe('anim-skip.gif');
+
+    const file = files.make('anim.gif', 'image/gif', gifBuf);
+    await optimizeRasterUpload(
+      fakeStrapi,
+      file,
+      'webp',
+      {
+        mode: 'webp',
+        webpQuality: 80,
+        jpegQuality: 80,
+        pngCompressionLevel: 9,
+        maxWidth: 20,
+        maxHeight: 0,
+      },
+      { convertAnimatedGifs: true }
+    );
 
     expect(file.mimetype).toBe('image/webp');
     expect(file.originalFilename).toBe('anim.webp');
