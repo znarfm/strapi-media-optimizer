@@ -159,10 +159,6 @@ server/src/middlewares/
 server/tests/         Vitest coverage for upload optimization, routing, conversions, and S3 limits
 ```
 
-## Known Warnings
-
-- `webpsave_buffer: no property named 'smart_deblock'` — harmless on `libvips < 8.14.5`; conversions still succeed.
-
 ## Credits
 
 - [strapi-plugin-media-webp-convertor](https://github.com/giri943/strapi-plugin-media-webp-convertor)
