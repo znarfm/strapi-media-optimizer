@@ -20,7 +20,7 @@ Built on top of [strapi-plugin-media-webp-convertor](https://github.com/giri943/
 ## Requirements
 
 - Strapi **5.x**
-- Node.js **>= 18**
+- Node.js **>= 26**
 - `sharp` **>= 0.30** (included in a standard Strapi install)
 - `pnpm` for development (version pinned in `package.json`)
 
@@ -166,7 +166,7 @@ Grant access under **Settings → Roles → Media Optimizer**:
 > [!WARNING]
 > Migration and delete operations can modify your database or permanently remove stored files. Back up your database and buckets before running bulk operations, and test against a staging environment first.
 
-- **Local → S3** — uploads files under `public/uploads` to S3 in batches, optionally preserving Strapi folder structure and deleting local copies after upload, and rewrites local URLs in the database.
+- **Local → S3** — uploads files under `public/uploads` to S3 in batches, optionally preserving Strapi folder structure and deleting local copies after upload, and rewrites local URLs and the Strapi `provider` field in the database.
 - **URL Rewrite** — previews affected media records, then replaces a URL prefix in the database.
 - **S3 Batch Copy** — copies objects from a source bucket/prefix to a destination bucket/prefix, supports separate destination credentials or regions for cross-account copies, tracks progress, and exports a CSV report.
 - **S3 Delete** — deletes objects under a bucket/prefix in batches with confirmation/stop controls.

@@ -1,6 +1,8 @@
 import type { Core } from '@strapi/strapi';
+import { randomUUID } from 'node:crypto';
 import {
   CopyObjectCommand,
+  DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -367,11 +369,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
    *  1. s3:ListBucket on source      (listClient / source creds)
    *  2. s3:GetObject  on source      (listClient / source creds)
    *  3. s3:ListBucket on destination  (copyClient / dest or source creds)
-   *  4. s3:PutObject  on destination  (copyClient) — trial transfer of the first object
+   *  4. s3:PutObject  on destination  (copyClient) — unique probe object, deleted afterward
    *
-   * When the same credentials are used for both sides, step 4 uses CopyObject (efficient).
-   * When separate destination credentials are used, step 4 streams through the server
-   * (GetObject with source creds → PutObject with dest creds).
+   * The probe key is random and never overwrites an existing destination object. Cleanup is
+   * best-effort so an identity without s3:DeleteObject still passes the connection test.
    */
   async testS3Connection(input: S3ClientsContext): Promise<{
     ok: boolean;
@@ -381,7 +382,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   }> {
     const steps: string[] = [];
     try {
-      const { listClient, copyClient, separateDestCreds } = buildS3Clients(input);
+      const { listClient, copyClient } = buildS3Clients(input);
 
       const normSrcPrefix = normalizePrefix(input.sourcePrefix || '');
       const normDestPrefix = normalizePrefix(input.destPrefix || '');
@@ -438,53 +439,31 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
           };
         }
 
-        // Step 4 — trial transfer of the first object
-        // Use normalised prefixes so "pre-final" + "upload/a.webp" → "pre-final/upload/a.webp"
-        const rel = relativeKeyFromSource(firstKey, normSrcPrefix);
-        const destKey = joinDestObjectKey(normDestPrefix, rel);
-
+        // Step 4 — verify write access with a tiny unique probe object, never a real source object.
+        // The probe is removed best-effort; a missing DeleteObject permission must not fail the test.
+        const probeKey = joinDestObjectKey(normDestPrefix, `.webp-convertor-probe-${randomUUID()}`);
         try {
-          if (separateDestCreds) {
-            // Cross-account: GetObject then PutObject (buffer body — SDK cannot sign tiny stream chunks)
-            const getResp = await listClient.send(
-              new GetObjectCommand({ Bucket: input.sourceBucket, Key: firstKey })
-            );
-            const maxBytes = resolveUploadLimit(strapi).bytes;
-            const buf = await s3GetObjectBodyToBuffer(
-              getResp.Body,
-              maxBytes,
-              typeof getResp.ContentLength === 'number' ? getResp.ContentLength : undefined
-            );
-            await copyClient.send(
-              new PutObjectCommand({
-                Bucket: input.destBucket,
-                Key: destKey,
-                Body: buf,
-                ContentType: getResp.ContentType,
-                ContentLength: buf.length,
-              })
-            );
-            steps.push('Destination: write OK (trial get+put of first object)');
-          } else {
-            // Same-identity: efficient server-side copy
-            await copyClient.send(
-              new CopyObjectCommand({
-                Bucket: input.destBucket,
-                Key: destKey,
-                CopySource: encodeS3CopySource(input.sourceBucket, firstKey),
-              })
-            );
-            steps.push('Destination: write OK (trial copy of first object)');
-          }
+          await copyClient.send(
+            new PutObjectCommand({
+              Bucket: input.destBucket,
+              Key: probeKey,
+              Body: Buffer.from('probe'),
+              ContentType: 'text/plain',
+            })
+          );
+          steps.push('Destination: write OK (probe object)');
         } catch (writeErr) {
           const detail = writeErr instanceof Error ? writeErr.message : '';
           return {
             ok: false,
             message:
-              `Cannot write to the destination bucket (${separateDestCreds ? 'PutObject' : 'CopyObject'} failed). ` +
+              `Cannot write to the destination bucket (PutObject failed). ` +
               `Ensure the IAM identity has s3:PutObject on the destination. ${detail}`,
           };
         }
+        await copyClient
+          .send(new DeleteObjectCommand({ Bucket: input.destBucket, Key: probeKey }))
+          .catch(() => undefined);
       } else {
         await copyClient.send(
           new ListObjectsV2Command({
@@ -525,6 +504,14 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     const { listClient, copyClient, separateDestCreds } = buildS3Clients(input);
     const normSrcPrefix = normalizePrefix(input.sourcePrefix || '');
     const normDestPrefix = normalizePrefix(input.destPrefix || '');
+    const sameBucket = input.sourceBucket === input.destBucket;
+    if (sameBucket && normDestPrefix === normSrcPrefix) {
+      throw new Error(
+        'Source and destination prefixes must differ when copying within the same bucket.'
+      );
+    }
+    const skipDestinationKeys =
+      sameBucket && normDestPrefix !== '' && normDestPrefix.startsWith(normSrcPrefix);
 
     const list = await listClient.send(
       new ListObjectsV2Command({
@@ -541,6 +528,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
     for (const obj of contents) {
       if (!obj.Key) continue;
+      if (skipDestinationKeys && obj.Key.startsWith(normDestPrefix)) continue;
       const rel = relativeKeyFromSource(obj.Key, normSrcPrefix);
       const destKey = joinDestObjectKey(normDestPrefix, rel);
 

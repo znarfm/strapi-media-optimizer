@@ -80,7 +80,7 @@ const UploadOptimizationPanel = () => {
     try {
       const { settings: s, limits: l } = await getSettings();
       setLimits(l);
-      setDefaultChoice(s.defaultChoice === 'original' ? 'original' : 'global');
+      setDefaultChoice(s.defaultChoice);
       setDefaultMode(s.defaultMode ?? 'webp');
       setQuality(s.webpQuality);
       setJpegQuality(s.jpegQuality ?? 80);
@@ -209,6 +209,7 @@ const UploadOptimizationPanel = () => {
               >
                 <SingleSelectOption value="global">Apply global settings</SingleSelectOption>
                 <SingleSelectOption value="original">Keep original</SingleSelectOption>
+                <SingleSelectOption value="custom">Custom defaults</SingleSelectOption>
               </SingleSelect>
             </Field.Root>
           </Grid.Item>
@@ -420,6 +421,16 @@ const UploadOptimizationPanel = () => {
           </Box>
         </Box>
 
+        <Box>
+          <Checkbox
+            checked={randomizeNames}
+            onCheckedChange={(v: boolean | 'indeterminate') => setRandomizeNames(v === true)}
+            disabled={loading || saving}
+          >
+            Rename uploaded files to random names
+          </Checkbox>
+        </Box>
+
         <Flex gap={2}>
           <Button onClick={() => void save()} loading={saving} disabled={loading}>
             Save settings
@@ -522,6 +533,7 @@ const LocalMigrationCard = () => {
   const [lmKeyPrefix, setLmKeyPrefix] = useState('');
   const [lmPreserveFolders, setLmPreserveFolders] = useState(false);
   const [lmDeleteLocal, setLmDeleteLocal] = useState(false);
+  const [lmProvider, setLmProvider] = useState('aws-s3');
 
   const [lmTestBusy, setLmTestBusy] = useState(false);
   const [lmConnectionOk, setLmConnectionOk] = useState(false);
@@ -622,6 +634,7 @@ const LocalMigrationCard = () => {
       keyPrefix: lmKeyPrefix.trim(),
       preserveFolders: lmPreserveFolders,
       deleteLocal: lmDeleteLocal,
+      provider: lmProvider.trim() || 'aws-s3',
     };
 
     try {
@@ -798,6 +811,16 @@ const LocalMigrationCard = () => {
             value={lmKeyPrefix}
             onChange={(e: ChangeEvent<HTMLInputElement>) => setLmKeyPrefix(e.target.value)}
             placeholder="uploads/"
+            disabled={lmRunning}
+          />
+        </Field.Root>
+
+        <Field.Root name="lmProvider">
+          <Field.Label>Strapi upload provider name</Field.Label>
+          <Field.Input
+            value={lmProvider}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setLmProvider(e.target.value)}
+            placeholder="aws-s3"
             disabled={lmRunning}
           />
         </Field.Root>

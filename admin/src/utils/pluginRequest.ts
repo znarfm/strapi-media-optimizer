@@ -281,6 +281,7 @@ export async function postLocalMigrationBatch(payload: {
   keyPrefix: string;
   preserveFolders: boolean;
   deleteLocal: boolean;
+  provider: string;
 }): Promise<LocalMigrationBatchResult> {
   const { post } = getFetchClient();
   try {

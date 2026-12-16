@@ -1,6 +1,8 @@
 import type { Core } from '@strapi/strapi';
 import { lookup } from 'node:dns/promises';
 import * as fs from 'node:fs';
+import * as http from 'node:http';
+import * as https from 'node:https';
 import * as net from 'node:net';
 import * as path from 'node:path';
 import { FILE_MODEL_UID } from '../constants';
@@ -42,20 +44,108 @@ function isPrivateIPv4(ip: string): boolean {
   );
 }
 
+function ipv6ToBytes(address: string): number[] | null {
+  const input = address.toLowerCase();
+  if (input.includes('%')) return null;
+  const parts = input.split('::');
+  if (parts.length > 2) return null;
+
+  const parseSide = (side: string): number[] | null => {
+    if (side === '') return [];
+    const segments = side.split(':');
+    const groups: number[] = [];
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i];
+      if (segment.includes('.')) {
+        if (i !== segments.length - 1) return null;
+        const octets = segment.split('.').map(Number);
+        if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+          return null;
+        }
+        groups.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(segment)) return null;
+        groups.push(parseInt(segment, 16));
+      }
+    }
+    return groups;
+  };
+
+  if (parts.length === 2) {
+    const left = parseSide(parts[0]);
+    const right = parseSide(parts[1]);
+    if (!left || !right) return null;
+    const missing = 8 - left.length - right.length;
+    if (missing < 1) return null;
+    const groups = [...left, ...Array.from({ length: missing }, () => 0), ...right];
+    return groups.flatMap((g) => [(g >> 8) & 0xff, g & 0xff]);
+  }
+
+  const groups = parseSide(input);
+  if (!groups || groups.length !== 8) return null;
+  return groups.flatMap((g) => [(g >> 8) & 0xff, g & 0xff]);
+}
+
 function isPrivateOrReservedIp(address: string): boolean {
   if (net.isIPv4(address)) return isPrivateIPv4(address);
   if (!net.isIPv6(address)) return true;
-  const normalized = address.toLowerCase();
-  if (normalized === '::' || normalized === '::1') return true;
-  const mapped = normalized.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isPrivateIPv4(mapped[1]);
-  if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
-  if (normalized.startsWith('fe80:') || normalized.startsWith('ff')) return true;
-  if (normalized.startsWith('2001:db8:')) return true;
+  const bytes = ipv6ToBytes(address);
+  if (!bytes) return true;
+
+  const leadingZeroBytes = (count: number) => bytes.slice(0, count).every((b) => b === 0);
+  if (leadingZeroBytes(16)) return true; // ::
+  if (leadingZeroBytes(15) && bytes[15] === 1) return true; // ::1
+
+  // IPv4-mapped ::ffff:0:0/96 — URL normalizes dotted addresses to hex groups.
+  if (leadingZeroBytes(10) && bytes[10] === 0xff && bytes[11] === 0xff) {
+    return isPrivateIPv4(bytes.slice(12).join('.'));
+  }
+  // Deprecated IPv4-compatible ::/96.
+  if (leadingZeroBytes(12)) return true;
+  // NAT64 64:ff9b::/96 embeds the destination IPv4 address in the last four bytes.
+  if (
+    bytes[0] === 0x00 &&
+    bytes[1] === 0x64 &&
+    bytes[2] === 0xff &&
+    bytes[3] === 0x9b &&
+    bytes.slice(4, 12).every((b) => b === 0)
+  ) {
+    return isPrivateIPv4(bytes.slice(12).join('.'));
+  }
+  // 6to4 2002::/16 embeds the destination IPv4 address in bytes 2-5.
+  if (bytes[0] === 0x20 && bytes[1] === 0x02) {
+    return isPrivateIPv4(bytes.slice(2, 6).join('.'));
+  }
+  // Unique local fc00::/7.
+  if ((bytes[0] & 0xfe) === 0xfc) return true;
+  // Link-local fe80::/10 and deprecated site-local fec0::/10.
+  if (bytes[0] === 0xfe && (bytes[1] & 0x80) === 0x80) return true;
+  // Multicast ff00::/8.
+  if (bytes[0] === 0xff) return true;
+  // Documentation 2001:db8::/32 and Teredo 2001:0::/32.
+  if (bytes[0] === 0x20 && bytes[1] === 0x01) {
+    if (bytes[2] === 0x0d && bytes[3] === 0xb8) return true;
+    if (bytes[2] === 0x00 && bytes[3] === 0x00) return true;
+  }
   return false;
 }
 
-export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
+function stripIpv6Brackets(host: string): string {
+  return host.replace(/^\[|\]$/g, '');
+}
+
+export type SafeRemoteTarget = {
+  url: URL;
+  address: string;
+  family: 4 | 6;
+};
+
+/**
+ * Validate a URL and resolve the exact address the request must connect to. Pinning the resolved
+ * address later prevents DNS rebinding from swapping in a private address between the check and
+ * the connection.
+ */
+export async function resolveSafeRemoteUrl(rawUrl: string): Promise<SafeRemoteTarget> {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -68,7 +158,7 @@ export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
   if (url.username || url.password) {
     throw new Error('Remote URL credentials are not allowed');
   }
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const host = stripIpv6Brackets(url.hostname).toLowerCase();
   if (!host) throw new Error('Remote URL has no host');
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
     throw new Error('Remote URL resolves to a private or internal address');
@@ -77,7 +167,7 @@ export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
     if (isPrivateOrReservedIp(host)) {
       throw new Error('Remote URL resolves to a private or internal address');
     }
-    return url;
+    return { url, address: host, family: net.isIPv6(host) ? 6 : 4 };
   }
   let addresses: Array<{ address: string }>;
   try {
@@ -91,59 +181,116 @@ export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
       throw new Error('Remote URL resolves to a private or internal address');
     }
   }
-  return url;
+  const chosen = addresses[0];
+  return {
+    url,
+    address: chosen.address,
+    family: net.isIPv6(chosen.address) ? 6 : 4,
+  };
+}
+
+export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
+  const target = await resolveSafeRemoteUrl(rawUrl);
+  return target.url;
+}
+
+function pinnedLookup(target: SafeRemoteTarget) {
+  return (_hostname: string, options: unknown, callback: unknown) => {
+    let resolveCallback = callback as (...args: unknown[]) => void;
+    let lookupOptions = options;
+    if (typeof options === 'function') {
+      resolveCallback = options as (...args: unknown[]) => void;
+      lookupOptions = {};
+    }
+    const all =
+      typeof lookupOptions === 'object' &&
+      lookupOptions !== null &&
+      Boolean((lookupOptions as { all?: boolean }).all);
+    if (all) {
+      resolveCallback(null, [{ address: target.address, family: target.family }]);
+    } else {
+      resolveCallback(null, target.address, target.family);
+    }
+  };
+}
+
+function requestTarget(
+  target: SafeRemoteTarget,
+  signal: AbortSignal
+): Promise<http.IncomingMessage> {
+  const { url } = target;
+  const mod = url.protocol === 'https:' ? https : http;
+  const hostname = stripIpv6Brackets(url.hostname);
+  const requestOptions: Record<string, unknown> = {
+    protocol: url.protocol,
+    hostname,
+    port: url.port ? Number(url.port) : undefined,
+    path: `${url.pathname}${url.search}`,
+    method: 'GET',
+    headers: { Host: url.host, Accept: '*/*' },
+    lookup: pinnedLookup(target),
+    signal,
+  };
+  if (url.protocol === 'https:' && !net.isIP(hostname)) {
+    requestOptions.servername = hostname;
+  }
+  return new Promise((resolve, reject) => {
+    const req = (mod.request as (...args: any[]) => http.ClientRequest)(
+      requestOptions,
+      (res: http.IncomingMessage) => resolve(res)
+    );
+    req.on('error', reject);
+    req.end();
+  });
 }
 
 export async function downloadRemoteBuffer(url: string, maxBytes: number): Promise<Buffer> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REMOTE_FETCH_TIMEOUT_MS);
   try {
-    let safeUrl = await assertSafeRemoteUrl(url);
-    let resp = await fetch(safeUrl.toString(), {
-      redirect: 'manual',
-      signal: controller.signal,
-    });
+    let target = await resolveSafeRemoteUrl(url);
     let redirectsLeft = MAX_REMOTE_REDIRECTS;
-    while ([301, 302, 303, 307, 308].includes(resp.status)) {
-      const location = resp.headers.get('location');
-      if (resp.body) await resp.body.cancel().catch(() => undefined);
-      if (!location) throw new Error('Remote redirect had no location');
-      if (redirectsLeft <= 0) throw new Error('Too many remote redirects');
-      redirectsLeft--;
-      safeUrl = await assertSafeRemoteUrl(new URL(location, safeUrl).toString());
-      resp = await fetch(safeUrl.toString(), {
-        redirect: 'manual',
-        signal: controller.signal,
-      });
-    }
-    if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching file`);
 
-    const declared = Number(resp.headers.get('content-length'));
-    if (Number.isFinite(declared) && declared > maxBytes) {
-      if (resp.body) await resp.body.cancel().catch(() => undefined);
-      throw new Error('Remote file exceeds maximum allowed size');
-    }
-    if (!resp.body) {
-      const bytes = new Uint8Array(await resp.arrayBuffer());
-      if (bytes.byteLength > maxBytes) throw new Error('Remote file exceeds maximum allowed size');
-      return Buffer.from(bytes);
-    }
-
-    const reader = (resp.body as any).getReader();
-    const chunks: Buffer[] = [];
-    let total = 0;
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value || value.byteLength === 0) continue;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
+      const resp = await requestTarget(target, controller.signal);
+      const status = resp.statusCode ?? 0;
+
+      if ([301, 302, 303, 307, 308].includes(status)) {
+        const rawLocation = resp.headers.location;
+        const location = Array.isArray(rawLocation) ? rawLocation[0] : rawLocation;
+        resp.resume();
+        if (!location) throw new Error('Remote redirect had no location');
+        if (redirectsLeft <= 0) throw new Error('Too many remote redirects');
+        redirectsLeft--;
+        target = await resolveSafeRemoteUrl(new URL(location, target.url).toString());
+        continue;
+      }
+
+      if (status < 200 || status >= 300) {
+        resp.resume();
+        throw new Error(`HTTP ${status} fetching file`);
+      }
+
+      const rawDeclared = resp.headers['content-length'];
+      const declared = Number(Array.isArray(rawDeclared) ? rawDeclared[0] : rawDeclared);
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        resp.resume();
         throw new Error('Remote file exceeds maximum allowed size');
       }
-      chunks.push(Buffer.from(value));
+
+      const chunks: Buffer[] = [];
+      let total = 0;
+      for await (const chunk of resp) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+        total += buf.length;
+        if (total > maxBytes) {
+          resp.destroy();
+          throw new Error('Remote file exceeds maximum allowed size');
+        }
+        chunks.push(buf);
+      }
+      return Buffer.concat(chunks, total);
     }
-    return Buffer.concat(chunks, total);
   } catch (err) {
     if (controller.signal.aborted) throw new Error('Remote file fetch timed out');
     throw err;
@@ -324,6 +471,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
                   ext: '.webp',
                   mime: 'image/webp',
                   size: newFmtFile.size,
+                  sizeInBytes: fmtWebp.length,
                   url: newFmtFile.url,
                   path: newFmtFile.path ?? null,
                 };

@@ -238,6 +238,9 @@ export async function optimizeRasterUpload(
 
     if (mode === 'webp') {
       file.mimetype = 'image/webp';
+      // Strapi's upload service prefers `detectedMimeType` over `mimetype` when persisting,
+      // so leaving the pre-conversion value here would store WebP bytes as image/jpeg.
+      if (file.detectedMimeType !== undefined) file.detectedMimeType = 'image/webp';
       file.originalFilename = filenameWithWebpExtension(file.originalFilename);
     }
   } catch (err) {

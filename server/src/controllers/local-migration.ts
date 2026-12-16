@@ -61,6 +61,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       keyPrefix?: string;
       preserveFolders?: boolean;
       deleteLocal?: boolean;
+      provider?: string;
     };
 
     if (
@@ -86,6 +87,14 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return;
     }
 
+    const provider =
+      typeof body.provider === 'string' && body.provider.trim() ? body.provider.trim() : 'aws-s3';
+    if (provider.length > 100) {
+      ctx.status = 400;
+      ctx.body = { error: { message: 'Provider name must be 100 characters or fewer.' } };
+      return;
+    }
+
     const offset = typeof body.offset === 'number' && body.offset >= 0 ? body.offset : 0;
     const batchSize =
       typeof body.batchSize === 'number' ? Math.min(20, Math.max(1, body.batchSize)) : 5;
@@ -103,6 +112,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
           keyPrefix: body.keyPrefix?.trim() ?? '',
           preserveFolders: body.preserveFolders === true,
           deleteLocal: body.deleteLocal === true,
+          provider,
         });
       ctx.body = { data: result };
     } catch (e) {

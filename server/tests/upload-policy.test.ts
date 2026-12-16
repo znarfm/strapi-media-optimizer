@@ -221,9 +221,19 @@ describe('legitimate uploads still pass', () => {
     ['data.csv', 'text/csv', () => fx.CSV],
     ['report.v1.2.pdf', 'application/pdf', () => fx.PDF_CLEAN],
     ['doc.pdf', 'application/octet-stream', () => fx.PDF_CLEAN],
+    ['sound.wav', 'audio/wav', () => fx.WAV],
+    ['voice.ogg', 'audio/ogg', () => fx.OGG_OPUS],
   ])('accepts %s', async (name, mime, make) => {
     const r = await runGate(name, mime, make());
     expect(r.verdict).toBe('ALLOWED');
+  });
+
+  it('accepts FLAC when explicitly enabled in the allow-list', async () => {
+    const file = files.make('lossless.flac', 'audio/flac', fx.FLAC);
+    const check = await applyFileTypePolicy(file, file.originalFilename, ['flac'], {
+      blockMultipleExtensions: true,
+    });
+    expect(check).toEqual({ outcome: 'allowed' });
   });
 });
 
