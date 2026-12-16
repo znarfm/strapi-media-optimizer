@@ -173,4 +173,35 @@ describe('PDF active content', () => {
     expect(r.outcome).toBe('blocked');
     expect(elapsed).toBeLessThan(10_000);
   });
+
+  it('does not let a comment or non-keyword stream substring hide subsequent JavaScript', async () => {
+    const withComment = await scanPdfActiveContent(
+      pdf(HEADER, '% stream\n', JS_ACTION, TRAILER)
+    );
+    expect(withComment.outcome).toBe('blocked');
+
+    const withIdentifier = await scanPdfActiveContent(
+      pdf(HEADER, '1 0 obj << /Font /Bitstream /Note (upstream) >> endobj\n', JS_ACTION, TRAILER)
+    );
+    expect(withIdentifier.outcome).toBe('blocked');
+  });
+
+  it('detects hex-escaped /ObjStm and /Encrypt names', async () => {
+    const compressed = deflateSync(Buffer.from('2 0 << /S /JavaScript /JS (app.alert(1)) >>'));
+    const hexObjStm = Buffer.concat([
+      Buffer.from(
+        `3 0 obj << /Type /#4fbjStm /N 1 /First 4 /Filter /FlateDecode /Length ${compressed.length} >>\nstream\n`,
+        'latin1'
+      ),
+      compressed,
+      Buffer.from('\nendstream\nendobj\n', 'latin1'),
+    ]);
+    const rObjStm = await scanPdfActiveContent(pdf(HEADER, hexObjStm, TRAILER));
+    expect(rObjStm.outcome).toBe('blocked');
+
+    const rEncrypt = await scanPdfActiveContent(
+      pdf(HEADER, CLEAN_OBJ, 'trailer << /#45ncrypt 9 0 R >>\n%%EOF\n')
+    );
+    expect(rEncrypt.outcome).toBe('inconclusive');
+  });
 });

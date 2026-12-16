@@ -24,7 +24,12 @@ async function downloadBuffer(url: string, publicDir: string): Promise<Buffer> {
     return Buffer.from(await resp.arrayBuffer());
   }
   const rel = url.startsWith('/') ? url.slice(1) : url;
-  return fs.promises.readFile(path.join(publicDir, rel));
+  const baseDir = path.resolve(publicDir);
+  const targetPath = path.resolve(baseDir, rel);
+  if (!targetPath.startsWith(baseDir + path.sep)) {
+    throw new Error('Invalid local file path');
+  }
+  return fs.promises.readFile(targetPath);
 }
 
 async function toWebPBuffer(
