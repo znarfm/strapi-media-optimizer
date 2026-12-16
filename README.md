@@ -6,6 +6,8 @@ Strapi 5 plugin for automatic media optimization, bulk conversion, and storage m
 
 Media Optimizer converts uploaded raster images to WebP (or compresses them in their original format), provides per-upload optimization controls in the Media Library, and includes admin tools for bulk WebP conversion and S3/local storage migration.
 
+New to WebP? See Strapi's [Developer's Guide to WebP](https://strapi.io/blog/developer-guide-webp).
+
 Built on top of [strapi-plugin-media-webp-convertor](https://github.com/giri943/strapi-plugin-media-webp-convertor) with per-upload controls ported from [strapi-plugin-image-optimizer](https://github.com/frkntmbs/strapi-plugin-image-optimizer).
 
 ## Features

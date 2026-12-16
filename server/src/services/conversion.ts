@@ -410,145 +410,145 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
   };
 
   async function runConvertBatch(fileIds: number[], quality: number, losslessMimes: string[]) {
-      const provider = getProvider();
-      const publicDir = getPublicDir();
-      const maxRemoteBytes = resolveUploadLimit(strapi).bytes;
-      const losslessSet = new Set(losslessMimes);
+    const provider = getProvider();
+    const publicDir = getPublicDir();
+    const maxRemoteBytes = resolveUploadLimit(strapi).bytes;
+    const losslessSet = new Set(losslessMimes);
 
-      const records: Array<{
-        id: number;
-        name: string;
-        url: string;
-        mime: string;
-        size: number;
-        ext: string;
-        hash: string;
-        path?: string | null;
-        formats?: Record<string, any> | null;
-      }> = await db().findMany({
-        select: ['id', 'name', 'url', 'mime', 'size', 'ext', 'hash', 'path', 'formats'],
-        where: { id: { $in: fileIds } },
-      });
+    const records: Array<{
+      id: number;
+      name: string;
+      url: string;
+      mime: string;
+      size: number;
+      ext: string;
+      hash: string;
+      path?: string | null;
+      formats?: Record<string, any> | null;
+    }> = await db().findMany({
+      select: ['id', 'name', 'url', 'mime', 'size', 'ext', 'hash', 'path', 'formats'],
+      where: { id: { $in: fileIds } },
+    });
 
-      let converted = 0;
-      let failed = 0;
-      const errors: { id: number; name: string; error: string }[] = [];
-      let totalOriginalKB = 0;
-      let totalNewKB = 0;
+    let converted = 0;
+    let failed = 0;
+    const errors: { id: number; name: string; error: string }[] = [];
+    let totalOriginalKB = 0;
+    let totalNewKB = 0;
 
-      for (const record of records) {
-        if (!CONVERTIBLE_MIMES.has(record.mime)) continue;
+    for (const record of records) {
+      if (!CONVERTIBLE_MIMES.has(record.mime)) continue;
 
-        try {
-          // Download and convert main file
-          const origBuf = await downloadBuffer(record.url, publicDir, maxRemoteBytes);
-          const isLossless = losslessSet.has(record.mime);
-          const webpBuf = await toWebPBuffer(strapi, origBuf, quality, isLossless);
+      try {
+        // Download and convert main file
+        const origBuf = await downloadBuffer(record.url, publicDir, maxRemoteBytes);
+        const isLossless = losslessSet.has(record.mime);
+        const webpBuf = await toWebPBuffer(strapi, origBuf, quality, isLossless);
 
-          const newSizeKB = Math.round((webpBuf.length / 1024) * 100) / 100;
+        const newSizeKB = Math.round((webpBuf.length / 1024) * 100) / 100;
 
-          const newMainFile: any = {
-            name: swapToWebpName(record.name),
-            hash: record.hash,
-            ext: '.webp',
-            mime: 'image/webp',
-            size: newSizeKB,
-            path: record.path ?? undefined,
-            buffer: webpBuf,
-          };
-          await provider.upload(newMainFile);
-          const newUrl = newMainFile.url as string;
+        const newMainFile: any = {
+          name: swapToWebpName(record.name),
+          hash: record.hash,
+          ext: '.webp',
+          mime: 'image/webp',
+          size: newSizeKB,
+          path: record.path ?? undefined,
+          buffer: webpBuf,
+        };
+        await provider.upload(newMainFile);
+        const newUrl = newMainFile.url as string;
 
-          // Convert format variants (thumbnail, small, medium, large, etc.)
-          const newFormats: Record<string, any> = {};
-          const oldFormatsToDelete: any[] = [];
-          if (record.formats && typeof record.formats === 'object') {
-            for (const [fmtKey, fmtVal] of Object.entries(record.formats)) {
-              if (!fmtVal || typeof fmtVal !== 'object') {
-                newFormats[fmtKey] = fmtVal;
-                continue;
-              }
-              const fmt = fmtVal as any;
-              try {
-                const fmtBuf = await downloadBuffer(fmt.url, publicDir, maxRemoteBytes);
-                const fmtWebp = await toWebPBuffer(strapi, fmtBuf, quality, isLossless);
-                const newFmtFile: any = {
-                  name: swapToWebpName(fmt.name),
-                  hash: fmt.hash,
-                  ext: '.webp',
-                  mime: 'image/webp',
-                  size: Math.round((fmtWebp.length / 1024) * 100) / 100,
-                  path: fmt.path ?? undefined,
-                  buffer: fmtWebp,
-                };
-                await provider.upload(newFmtFile);
-                newFormats[fmtKey] = {
-                  ...fmt,
-                  name: newFmtFile.name,
-                  ext: '.webp',
-                  mime: 'image/webp',
-                  size: newFmtFile.size,
-                  sizeInBytes: fmtWebp.length,
-                  url: newFmtFile.url,
-                  path: newFmtFile.path ?? null,
-                };
-                oldFormatsToDelete.push(fmt);
-              } catch {
-                // If a format variant fails, keep the old entry — don't abort the whole file
-                newFormats[fmtKey] = fmt;
-              }
+        // Convert format variants (thumbnail, small, medium, large, etc.)
+        const newFormats: Record<string, any> = {};
+        const oldFormatsToDelete: any[] = [];
+        if (record.formats && typeof record.formats === 'object') {
+          for (const [fmtKey, fmtVal] of Object.entries(record.formats)) {
+            if (!fmtVal || typeof fmtVal !== 'object') {
+              newFormats[fmtKey] = fmtVal;
+              continue;
+            }
+            const fmt = fmtVal as any;
+            try {
+              const fmtBuf = await downloadBuffer(fmt.url, publicDir, maxRemoteBytes);
+              const fmtWebp = await toWebPBuffer(strapi, fmtBuf, quality, isLossless);
+              const newFmtFile: any = {
+                name: swapToWebpName(fmt.name),
+                hash: fmt.hash,
+                ext: '.webp',
+                mime: 'image/webp',
+                size: Math.round((fmtWebp.length / 1024) * 100) / 100,
+                path: fmt.path ?? undefined,
+                buffer: fmtWebp,
+              };
+              await provider.upload(newFmtFile);
+              newFormats[fmtKey] = {
+                ...fmt,
+                name: newFmtFile.name,
+                ext: '.webp',
+                mime: 'image/webp',
+                size: newFmtFile.size,
+                sizeInBytes: fmtWebp.length,
+                url: newFmtFile.url,
+                path: newFmtFile.path ?? null,
+              };
+              oldFormatsToDelete.push(fmt);
+            } catch {
+              // If a format variant fails, keep the old entry — don't abort the whole file
+              newFormats[fmtKey] = fmt;
             }
           }
-
-          // Update DB before deleting old files (so the record always points at valid files)
-          await strapi.db.query(FILE_MODEL_UID).update({
-            where: { id: record.id },
-            data: {
-              name: swapToWebpName(record.name),
-              ext: '.webp',
-              mime: 'image/webp',
-              size: Math.round((webpBuf.length / 1024) * 100) / 100,
-              url: newUrl,
-              formats: Object.keys(newFormats).length > 0 ? newFormats : null,
-            },
-          });
-
-          // Delete old main and format files only after DB is updated
-          for (const oldFmt of oldFormatsToDelete) {
-            try {
-              await provider.delete(oldFmt);
-            } catch {}
-          }
-          try {
-            await provider.delete({
-              url: record.url,
-              hash: record.hash,
-              ext: record.ext,
-              name: record.name,
-              path: record.path ?? undefined,
-            });
-          } catch {}
-
-          totalOriginalKB += record.size;
-          totalNewKB += newSizeKB;
-          converted++;
-        } catch (err) {
-          failed++;
-          errors.push({
-            id: record.id,
-            name: record.name,
-            error: err instanceof Error ? err.message : 'Conversion failed',
-          });
         }
-      }
 
-      return {
-        converted,
-        failed,
-        errors,
-        originalKB: totalOriginalKB,
-        newKB: totalNewKB,
-        savedKB: totalOriginalKB - totalNewKB,
-      };
+        // Update DB before deleting old files (so the record always points at valid files)
+        await strapi.db.query(FILE_MODEL_UID).update({
+          where: { id: record.id },
+          data: {
+            name: swapToWebpName(record.name),
+            ext: '.webp',
+            mime: 'image/webp',
+            size: Math.round((webpBuf.length / 1024) * 100) / 100,
+            url: newUrl,
+            formats: Object.keys(newFormats).length > 0 ? newFormats : null,
+          },
+        });
+
+        // Delete old main and format files only after DB is updated
+        for (const oldFmt of oldFormatsToDelete) {
+          try {
+            await provider.delete(oldFmt);
+          } catch {}
+        }
+        try {
+          await provider.delete({
+            url: record.url,
+            hash: record.hash,
+            ext: record.ext,
+            name: record.name,
+            path: record.path ?? undefined,
+          });
+        } catch {}
+
+        totalOriginalKB += record.size;
+        totalNewKB += newSizeKB;
+        converted++;
+      } catch (err) {
+        failed++;
+        errors.push({
+          id: record.id,
+          name: record.name,
+          error: err instanceof Error ? err.message : 'Conversion failed',
+        });
+      }
     }
+
+    return {
+      converted,
+      failed,
+      errors,
+      originalKB: totalOriginalKB,
+      newKB: totalNewKB,
+      savedKB: totalOriginalKB - totalNewKB,
+    };
+  }
 };

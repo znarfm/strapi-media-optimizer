@@ -190,9 +190,7 @@ const extractAssetName = (card: Element) => {
   const titleText = titleEl?.textContent?.trim() ?? '';
 
   if (titleText && /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)/i.test(titleText)) {
-    return (
-      titleText.match(/[\w.-]+\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)/i)?.[0] ?? titleText
-    );
+    return titleText.match(/[\w.-]+\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)/i)?.[0] ?? titleText;
   }
 
   const cardText = card.textContent ?? '';
