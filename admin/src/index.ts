@@ -1,4 +1,5 @@
 import { PLUGIN_ID } from './pluginId';
+import { ALL_PLUGIN_PERMISSIONS } from './permissions';
 import { Initializer } from './components/Initializer';
 import { PluginIcon } from './components/PluginIcon';
 import { initUploadEnhancer } from './utils/initUploadEnhancer';
@@ -23,7 +24,7 @@ export default {
         id: `${PLUGIN_ID}.plugin.name`,
         defaultMessage: 'Media Optimizer',
       },
-      permissions: [{ action: `plugin::${PLUGIN_ID}.settings.read`, subject: null }],
+      permissions: ALL_PLUGIN_PERMISSIONS,
       Component: async () => {
         const { App } = await import('./pages/App');
 

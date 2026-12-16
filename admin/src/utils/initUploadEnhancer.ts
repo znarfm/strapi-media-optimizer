@@ -460,6 +460,66 @@ const isInsideMediaLibraryOrInput = (target: Element | null) => {
   );
 };
 
+const GLOBAL_SETTINGS_WAIT_MS = 1500;
+
+const waitForGlobalSettings = (): Promise<void> => {
+  if (globalSettingsLoaded) {
+    return Promise.resolve();
+  }
+  return Promise.race([
+    loadGlobalSettings(),
+    new Promise<void>((resolve) => {
+      window.setTimeout(resolve, GLOBAL_SETTINGS_WAIT_MS);
+    }),
+  ]);
+};
+
+type QueuedStagedBatch = {
+  files: File[];
+  onConfirm: () => void;
+  onCancel: () => void;
+};
+
+const pendingStagedBatches: QueuedStagedBatch[] = [];
+let stagingInFlight = false;
+
+const drainStagedBatchQueue = () => {
+  if (stagingInFlight || pendingStagedBatches.length === 0) {
+    return;
+  }
+
+  const next = pendingStagedBatches.shift()!;
+  stagingInFlight = true;
+
+  void waitForGlobalSettings().finally(() => {
+    if (document.body) {
+      ensureBridgeMountedOn(document.body, false);
+    }
+
+    const finish = () => {
+      stagingInFlight = false;
+      drainStagedBatchQueue();
+    };
+
+    openStagedUploadModal(
+      next.files,
+      () => {
+        next.onConfirm();
+        finish();
+      },
+      () => {
+        next.onCancel();
+        finish();
+      }
+    );
+  });
+};
+
+const enqueueStagedBatch = (batch: QueuedStagedBatch) => {
+  pendingStagedBatches.push(batch);
+  drainStagedBatchQueue();
+};
+
 const attachV2UploadInterceptors = () => {
   document.addEventListener(
     'change',
@@ -489,31 +549,19 @@ const attachV2UploadInterceptors = () => {
       event.stopImmediatePropagation();
       event.preventDefault();
 
-      const openModal = () => {
-        if (document.body) {
-          ensureBridgeMountedOn(document.body, false);
-        }
-
-        openStagedUploadModal(
-          files,
-          () => {
-            markBatchApproved(files);
-            const dt = new DataTransfer();
-            files.forEach((f) => dt.items.add(f));
-            target.files = dt.files;
-            target.dispatchEvent(new Event('change', { bubbles: true }));
-          },
-          () => {
-            target.value = '';
-          }
-        );
-      };
-
-      if (!globalSettingsLoaded) {
-        void loadGlobalSettings().finally(openModal);
-      } else {
-        openModal();
-      }
+      enqueueStagedBatch({
+        files,
+        onConfirm: () => {
+          markBatchApproved(files);
+          const dt = new DataTransfer();
+          files.forEach((f) => dt.items.add(f));
+          target.files = dt.files;
+          target.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+        onCancel: () => {
+          target.value = '';
+        },
+      });
     },
     true
   );
@@ -544,36 +592,24 @@ const attachV2UploadInterceptors = () => {
       document.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
 
       const dropTarget = event.target;
-      const openDropModal = () => {
-        if (document.body) {
-          ensureBridgeMountedOn(document.body, false);
-        }
-
-        openStagedUploadModal(
-          files,
-          () => {
-            markBatchApproved(files);
-            const dt = new DataTransfer();
-            files.forEach((f) => dt.items.add(f));
-            dropTarget?.dispatchEvent(
-              new DragEvent('drop', {
-                bubbles: true,
-                cancelable: true,
-                dataTransfer: dt,
-              })
-            );
-          },
-          () => {
-            // Cancelled by user; drop is not replayed.
-          }
-        );
-      };
-
-      if (!globalSettingsLoaded) {
-        void loadGlobalSettings().finally(openDropModal);
-      } else {
-        openDropModal();
-      }
+      enqueueStagedBatch({
+        files,
+        onConfirm: () => {
+          markBatchApproved(files);
+          const dt = new DataTransfer();
+          files.forEach((f) => dt.items.add(f));
+          dropTarget?.dispatchEvent(
+            new DragEvent('drop', {
+              bubbles: true,
+              cancelable: true,
+              dataTransfer: dt,
+            })
+          );
+        },
+        onCancel: () => {
+          // Cancelled by user; drop is not replayed.
+        },
+      });
     },
     true
   );

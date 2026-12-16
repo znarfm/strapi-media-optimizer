@@ -295,9 +295,15 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       }
 
       const lastId = files.length > 0 ? files[files.length - 1].id : cursor;
-      const remaining = await strapi.db.query(FILE_MODEL_UID).count({
-        where: { url: { $startsWith: LOCAL_URL_PREFIX }, id: { $gt: lastId } },
-      });
+      const [remaining, remainingAfterCursor] = await Promise.all([
+        strapi.db.query(FILE_MODEL_UID).count({
+          where: { url: { $startsWith: LOCAL_URL_PREFIX } },
+        }),
+        strapi.db.query(FILE_MODEL_UID).count({
+          where: { url: { $startsWith: LOCAL_URL_PREFIX }, id: { $gt: lastId } },
+        }),
+      ]);
+      const exhausted = remainingAfterCursor === 0 || files.length === 0;
 
       return {
         results,
@@ -306,7 +312,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         failed: results.filter((r) => !r.ok).length,
         remaining,
         nextCursor: lastId,
-        done: remaining === 0 || files.length === 0,
+        exhausted,
+        done: remaining === 0,
       };
     } finally {
       client.destroy();

@@ -113,6 +113,22 @@ describe('bug audit regressions', () => {
       };
       await ctrl.migrateBatch(floatCtx);
       expect(migrateBatch).toHaveBeenCalledWith(12, 4, expect.any(Object));
+
+      const legacyOffsetCtx: any = {
+        request: {
+          body: {
+            offset: 5,
+            batchSize: 5,
+            region: 'us-east-1',
+            bucket: 'my-bucket',
+            accessKeyId: 'AKIA',
+            secretAccessKey: 'SECRET',
+            baseUrl: 'https://cdn.example.com',
+          },
+        },
+      };
+      await ctrl.migrateBatch(legacyOffsetCtx);
+      expect(legacyOffsetCtx.status).toBe(400);
     });
   });
 

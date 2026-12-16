@@ -16,8 +16,14 @@ import {
   Tabs,
   Typography,
 } from '@strapi/design-system';
-import { Layouts, useNotification } from '@strapi/strapi/admin';
+import { Layouts, useAuth, useNotification } from '@strapi/strapi/admin';
 import type { OptimizationChoice, OptimizationMode } from '../pluginId';
+import {
+  CONVERSION_PERMISSIONS,
+  MIGRATION_PERMISSIONS,
+  SETTINGS_PERMISSIONS,
+  hasAnyPermission,
+} from '../permissions';
 import { setGlobalSettings } from '../utils/uploadAssetStore';
 import {
   getSettings,
@@ -436,7 +442,6 @@ const LocalMigrationCard = () => {
         }
 
         const r = await postLocalMigrationBatch({ ...basePayload, cursor });
-        cursor = r.nextCursor;
         totalSucceeded += r.succeeded;
         totalFailed += r.failed;
         setLmSucceeded(totalSucceeded);
@@ -446,7 +451,7 @@ const LocalMigrationCard = () => {
           logLine(`Batch: ${r.succeeded} uploaded, ${r.failed} failed. ${r.remaining} remaining.`),
         ]);
 
-        if (r.done) {
+        if (r.done && r.remaining === 0) {
           const elapsed = Date.now() - startedAt;
           const elapsedStr =
             elapsed >= 60_000
@@ -466,6 +471,28 @@ const LocalMigrationCard = () => {
           void loadLocalStats();
           break;
         }
+
+        if (r.exhausted) {
+          setLmLog((p) => [
+            ...p,
+            logLine(
+              `Pass finished with ${r.remaining} local file${r.remaining === 1 ? '' : 's'} still remaining due to errors. Fix the errors and run again to retry from the beginning.`
+            ),
+          ]);
+          void loadLocalStats();
+          break;
+        }
+
+        if (typeof r.nextCursor !== 'number') {
+          setLmLog((p) => [
+            ...p,
+            logLine(
+              'Server did not return a continuation cursor (version mismatch). Stopping to prevent a loop.'
+            ),
+          ]);
+          break;
+        }
+        cursor = r.nextCursor;
 
         if (r.processed > 0 && r.succeeded === 0) {
           setLmLog((p) => [
@@ -977,16 +1004,14 @@ const MigrationPanel = () => {
         });
         setS3CopyReport((prev) => [...prev, ...batchReport]);
 
+        const skippedCount = r.skippedKeys?.length ?? 0;
         token = r.done ? undefined : r.nextContinuationToken;
         setCursor(token);
-        setS3CopiedSoFar((prev) => {
-          if (r.done && s3SourceObjectCount != null) return s3SourceObjectCount;
-          return prev + r.copiedKeys.length;
-        });
+        setS3CopiedSoFar((prev) => prev + r.copiedKeys.length);
         setCopyLog((p) => [
           ...p,
           logLine(
-            `Batch: listed ${r.listed}, copied ${r.copiedKeys.length}. Done = ${String(r.done)}`
+            `Batch: listed ${r.listed}, copied ${r.copiedKeys.length}${skippedCount > 0 ? `, skipped ${skippedCount} folder marker${skippedCount === 1 ? '' : 's'}` : ''}. Done = ${String(r.done)}`
           ),
         ]);
 
@@ -1000,7 +1025,7 @@ const MigrationPanel = () => {
           setCopyLog((p) => [
             ...p,
             logLine(
-              `All objects copied successfully in ${elapsedStr}. Credentials cleared. Download the report below.`
+              `Copy pass complete in ${elapsedStr}. Credentials cleared. Download the report below.`
             ),
           ]);
           clearS3CredentialFieldsAfterSuccess();
@@ -2338,28 +2363,57 @@ const ConversionPanel = () => {
 type TabKey = 'optimization' | 'migration' | 'conversion';
 
 const HomePage = () => {
-  const [tab, setTab] = useState<TabKey>('optimization');
+  const userPermissions = useAuth('HomePage', (state) => state.permissions);
+  const canOptimization = hasAnyPermission(userPermissions, SETTINGS_PERMISSIONS);
+  const canConversion = hasAnyPermission(userPermissions, CONVERSION_PERMISSIONS);
+  const canMigration = hasAnyPermission(userPermissions, MIGRATION_PERMISSIONS);
+
+  const firstAllowedTab: TabKey = canOptimization
+    ? 'optimization'
+    : canConversion
+      ? 'conversion'
+      : 'migration';
+
+  const [tab, setTab] = useState<TabKey>(firstAllowedTab);
+  const activeTab: TabKey =
+    (tab === 'optimization' && canOptimization) ||
+    (tab === 'conversion' && canConversion) ||
+    (tab === 'migration' && canMigration)
+      ? tab
+      : firstAllowedTab;
 
   return (
     <Layouts.Root>
       <Layouts.Header title="Media Optimizer" />
       <Layouts.Content>
-        <Tabs.Root variant="simple" value={tab} onValueChange={(v: string) => setTab(v as TabKey)}>
+        <Tabs.Root
+          variant="simple"
+          value={activeTab}
+          onValueChange={(v: string) => setTab(v as TabKey)}
+        >
           <Tabs.List aria-label="Plugin sections">
-            <Tabs.Trigger value="optimization">Upload optimization</Tabs.Trigger>
-            <Tabs.Trigger value="conversion">Convert existing</Tabs.Trigger>
-            <Tabs.Trigger value="migration">Migration</Tabs.Trigger>
+            {canOptimization && (
+              <Tabs.Trigger value="optimization">Upload optimization</Tabs.Trigger>
+            )}
+            {canConversion && <Tabs.Trigger value="conversion">Convert existing</Tabs.Trigger>}
+            {canMigration && <Tabs.Trigger value="migration">Migration</Tabs.Trigger>}
           </Tabs.List>
           <Box paddingTop={6}>
-            <Tabs.Content value="optimization">
-              <UploadOptimizationPanel />
-            </Tabs.Content>
-            <Tabs.Content value="conversion">
-              <ConversionPanel />
-            </Tabs.Content>
-            <Tabs.Content value="migration">
-              <MigrationPanel />
-            </Tabs.Content>
+            {canOptimization && (
+              <Tabs.Content value="optimization">
+                <UploadOptimizationPanel />
+              </Tabs.Content>
+            )}
+            {canConversion && (
+              <Tabs.Content value="conversion">
+                <ConversionPanel />
+              </Tabs.Content>
+            )}
+            {canMigration && (
+              <Tabs.Content value="migration">
+                <MigrationPanel />
+              </Tabs.Content>
+            )}
           </Box>
         </Tabs.Root>
       </Layouts.Content>

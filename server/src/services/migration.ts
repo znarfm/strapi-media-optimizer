@@ -533,6 +533,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
       const contents = list.Contents ?? [];
       const copied: string[] = [];
+      const skipped: string[] = [];
       const maxObjectBytes = resolveUploadLimit(strapi).bytes;
 
       for (const obj of contents) {
@@ -540,7 +541,15 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         if (skipDestinationKeys && obj.Key.startsWith(normDestPrefix)) continue;
         const rel = relativeKeyFromSource(obj.Key, normSrcPrefix);
         const destKey = joinDestObjectKey(normDestPrefix, rel);
-        if (!destKey) continue;
+        if (!destKey) {
+          if (obj.Key.endsWith('/') && (obj.Size ?? 0) === 0) {
+            skipped.push(obj.Key);
+            continue;
+          }
+          throw new Error(
+            `Cannot copy S3 object "${obj.Key}" because it maps to an empty destination key.`
+          );
+        }
 
         if (separateDestCreds) {
           // Cross-account: download with source creds, upload with dest creds (buffer for SDK signing)
@@ -582,6 +591,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
       return {
         copiedKeys: copied,
+        skippedKeys: skipped,
         nextContinuationToken: out,
         done,
         listed: contents.length,

@@ -96,7 +96,18 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return;
     }
 
-    const rawCursor = body.cursor ?? body.offset;
+    if (body.cursor === undefined && typeof body.offset === 'number' && body.offset > 0) {
+      ctx.status = 400;
+      ctx.body = {
+        error: {
+          message:
+            'Non-zero offset pagination is no longer supported; pass cursor (last processed file ID) instead.',
+        },
+      };
+      return;
+    }
+
+    const rawCursor = body.cursor ?? 0;
     const cursor =
       typeof rawCursor === 'number' && Number.isFinite(rawCursor) && rawCursor >= 0
         ? Math.trunc(rawCursor)
