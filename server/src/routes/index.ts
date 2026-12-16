@@ -1,4 +1,4 @@
-import adminAPIRoutes from "./admin";
+import adminAPIRoutes from './admin';
 
 const routes = {
   admin: adminAPIRoutes,

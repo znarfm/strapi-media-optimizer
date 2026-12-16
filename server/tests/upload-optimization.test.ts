@@ -48,9 +48,7 @@ describe('extractFilePreference', () => {
               },
             },
           ]),
-          fileInfo: [
-            JSON.stringify({ name: 'banner.png', optimizerAssetId: 'id-2' }),
-          ],
+          fileInfo: [JSON.stringify({ name: 'banner.png', optimizerAssetId: 'id-2' })],
         },
       },
     };
@@ -83,7 +81,12 @@ describe('extractFilePreference', () => {
           fileInfo: JSON.stringify({
             name: 'hero.jpg',
             optimizationChoice: 'custom',
-            optimizationCustom: { mode: 'compress', jpegQuality: 65, maxWidth: 800, maxHeight: 600 },
+            optimizationCustom: {
+              mode: 'compress',
+              jpegQuality: 65,
+              maxWidth: 800,
+              maxHeight: 600,
+            },
           }),
         },
       },
@@ -132,11 +135,14 @@ describe('resolveFileOptimization', () => {
   });
 
   it('uses global settings when choice is global', () => {
-    const resolved = resolveFileOptimization({ choice: 'global' }, {
-      ...baseSettings,
-      defaultMode: 'compress',
-      jpegQuality: 75,
-    });
+    const resolved = resolveFileOptimization(
+      { choice: 'global' },
+      {
+        ...baseSettings,
+        defaultMode: 'compress',
+        jpegQuality: 75,
+      }
+    );
     expect(resolved).toEqual({
       skip: false,
       mode: 'compress',
@@ -187,7 +193,12 @@ describe('resolveFileOptimization', () => {
 
 describe('optimizeRasterUpload', () => {
   const fakeStrapi = {
-    log: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+    log: {
+      error: vi.fn<(...args: unknown[]) => void>(),
+      warn: vi.fn<(...args: unknown[]) => void>(),
+      info: vi.fn<(...args: unknown[]) => void>(),
+      debug: vi.fn<(...args: unknown[]) => void>(),
+    },
     dirs: { app: { root: process.cwd() } },
   } as never;
 
@@ -271,7 +282,12 @@ describe('optimizeRasterUpload', () => {
 
     const sharp = require('sharp');
     const pngBuf = await sharp({
-      create: { width: 200, height: 100, channels: 4, background: { r: 0, g: 128, b: 255, alpha: 1 } },
+      create: {
+        width: 200,
+        height: 100,
+        channels: 4,
+        background: { r: 0, g: 128, b: 255, alpha: 1 },
+      },
     })
       .png()
       .toBuffer();
@@ -354,7 +370,9 @@ describe('optimizeRasterUpload', () => {
     ];
     const rawFrames = await Promise.all(
       frameColors.map((background) =>
-        sharp({ create: { width, height: frameHeight, channels: 4, background } }).raw().toBuffer()
+        sharp({ create: { width, height: frameHeight, channels: 4, background } })
+          .raw()
+          .toBuffer()
       )
     );
     const gifBuf = await sharp(Buffer.concat(rawFrames), {

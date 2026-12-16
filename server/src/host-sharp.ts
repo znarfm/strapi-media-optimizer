@@ -22,14 +22,13 @@ let cached: SharpFactory | undefined;
  * hop via the package that actually depends on it.
  */
 
-const CANDIDATE_CHAINS: string[][] = [
-  [],
-  ['@strapi/upload'],
-  ['@strapi/strapi', '@strapi/upload'],
-];
+const CANDIDATE_CHAINS: string[][] = [[], ['@strapi/upload'], ['@strapi/strapi', '@strapi/upload']];
 
 /** Walk a chain of packages, then resolve `sharp` from wherever the last one sits. */
-function resolveThrough(fromDir: string, chain: string[]): { sharp: SharpFactory; from: string } | undefined {
+function resolveThrough(
+  fromDir: string,
+  chain: string[]
+): { sharp: SharpFactory; from: string } | undefined {
   try {
     let req = createRequire(path.join(fromDir, 'package.json'));
     for (const pkg of chain) {
@@ -51,7 +50,10 @@ function candidateRoots(strapi?: { dirs?: { app?: { root?: unknown } } }): strin
   return [...new Set(roots)];
 }
 
-export function getSharp(strapi?: { dirs?: { app?: { root?: unknown } }; log?: { debug?: (m: string) => void } }): SharpFactory {
+export function getSharp(strapi?: {
+  dirs?: { app?: { root?: unknown } };
+  log?: { debug?: (m: string) => void };
+}): SharpFactory {
   if (cached) return cached;
 
   for (const root of candidateRoots(strapi)) {

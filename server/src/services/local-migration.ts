@@ -1,5 +1,10 @@
 import type { Core } from '@strapi/strapi';
-import { DeleteObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  HeadBucketCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import fs from 'fs';
 import path from 'path';
 import { FILE_MODEL_UID } from '../constants';
@@ -92,7 +97,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     return { count, totalSizeMB: Math.round(totalSizeMB * 100) / 100 };
   },
 
-  async testConnection(config: Pick<LocalMigrationConfig, 'region' | 'bucket' | 'accessKeyId' | 'secretAccessKey'>) {
+  async testConnection(
+    config: Pick<LocalMigrationConfig, 'region' | 'bucket' | 'accessKeyId' | 'secretAccessKey'>
+  ) {
     const client = s3Client(config.region, config.accessKeyId, config.secretAccessKey);
     try {
       await client.send(new HeadBucketCommand({ Bucket: config.bucket }));
@@ -101,7 +108,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         throw new Error(`Bucket "${config.bucket}" not found or not accessible.`);
       }
       if (e?.$metadata?.httpStatusCode === 403) {
-        throw new Error(`Access denied to bucket "${config.bucket}". Check IAM permissions (s3:ListBucket required).`);
+        throw new Error(
+          `Access denied to bucket "${config.bucket}". Check IAM permissions (s3:ListBucket required).`
+        );
       }
       throw new Error(e instanceof Error ? e.message : 'S3 connection failed');
     }
@@ -128,12 +137,17 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     return { ok: true, message: 'Connection OK — bucket is reachable and writable.' };
   },
 
-  async migrateBatch(
-    offset: number,
-    batchSize: number,
-    config: LocalMigrationConfig
-  ) {
-    const { region, bucket, accessKeyId, secretAccessKey, baseUrl, keyPrefix, preserveFolders, deleteLocal } = config;
+  async migrateBatch(offset: number, batchSize: number, config: LocalMigrationConfig) {
+    const {
+      region,
+      bucket,
+      accessKeyId,
+      secretAccessKey,
+      baseUrl,
+      keyPrefix,
+      preserveFolders,
+      deleteLocal,
+    } = config;
 
     const client = s3Client(region, accessKeyId, secretAccessKey);
     const publicDir = path.join(process.cwd(), 'public');
@@ -145,23 +159,38 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       select: ['id', 'url', 'mime', 'formats', 'folderPath'],
       limit: batchSize,
       offset,
-    })) as { id: number; url: string; mime: string; formats: Record<string, any> | null; folderPath: string | null }[];
+    })) as {
+      id: number;
+      url: string;
+      mime: string;
+      formats: Record<string, any> | null;
+      folderPath: string | null;
+    }[];
 
     const results: { id: number; ok: boolean; newUrl?: string; error?: string }[] = [];
 
     for (const file of files) {
       try {
-        const folderReadable = preserveFolders && file.folderPath ? (folderMap.get(file.folderPath) ?? '') : '';
+        const folderReadable =
+          preserveFolders && file.folderPath ? (folderMap.get(file.folderPath) ?? '') : '';
 
         const mainFilename = file.url.replace(LOCAL_URL_PREFIX, '');
         const mainLocalPath = safeUploadPath(publicDir, mainFilename);
         if (!mainLocalPath) {
-          results.push({ id: file.id, ok: false, error: `Refusing unsafe file path: ${mainFilename}` });
+          results.push({
+            id: file.id,
+            ok: false,
+            error: `Refusing unsafe file path: ${mainFilename}`,
+          });
           continue;
         }
 
         if (!(await fileExists(mainLocalPath))) {
-          results.push({ id: file.id, ok: false, error: `File not found on disk: ${mainFilename}` });
+          results.push({
+            id: file.id,
+            ok: false,
+            error: `File not found on disk: ${mainFilename}`,
+          });
           continue;
         }
 
@@ -180,7 +209,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         const newFormats: Record<string, any> = {};
         if (file.formats && typeof file.formats === 'object') {
           for (const [formatName, fmt] of Object.entries(file.formats)) {
-            const fmtFilename = typeof fmt?.url === 'string' ? fmt.url.replace(LOCAL_URL_PREFIX, '') : null;
+            const fmtFilename =
+              typeof fmt?.url === 'string' ? fmt.url.replace(LOCAL_URL_PREFIX, '') : null;
             if (!fmtFilename) {
               newFormats[formatName] = fmt;
               continue;
@@ -219,7 +249,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
           await fs.promises.rm(mainLocalPath, { force: true });
           if (file.formats) {
             for (const fmt of Object.values(file.formats)) {
-              const fmtFilename = typeof fmt?.url === 'string' ? fmt.url.replace(LOCAL_URL_PREFIX, '') : null;
+              const fmtFilename =
+                typeof fmt?.url === 'string' ? fmt.url.replace(LOCAL_URL_PREFIX, '') : null;
               if (fmtFilename) {
                 const fmtLocalPath = safeUploadPath(publicDir, fmtFilename);
                 if (fmtLocalPath && (await fileExists(fmtLocalPath))) {
@@ -232,7 +263,11 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
         results.push({ id: file.id, ok: true, newUrl: newMainUrl });
       } catch (err) {
-        results.push({ id: file.id, ok: false, error: err instanceof Error ? err.message : 'Unknown error' });
+        results.push({
+          id: file.id,
+          ok: false,
+          error: err instanceof Error ? err.message : 'Unknown error',
+        });
       }
     }
 

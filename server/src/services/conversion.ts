@@ -34,7 +34,9 @@ async function toWebPBuffer(
   lossless = false
 ): Promise<Buffer> {
   const pipeline = getSharp(strapi)(buffer, { failOn: 'error', animated: true }).rotate();
-  return lossless ? pipeline.webp({ lossless: true }).toBuffer() : pipeline.webp({ quality }).toBuffer();
+  return lossless
+    ? pipeline.webp({ lossless: true }).toBuffer()
+    : pipeline.webp({ quality }).toBuffer();
 }
 
 function swapToWebpName(name: string): string {
@@ -58,7 +60,12 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
       const [totalRes, webpRes, needRes] = await Promise.all([
         db().findPage({ page: 1, pageSize: 1, select: ['id'] }),
         db().findPage({ page: 1, pageSize: 1, select: ['id'], where: { mime: 'image/webp' } }),
-        db().findPage({ page: 1, pageSize: 1, select: ['id'], where: { mime: { $in: [...CONVERTIBLE_MIMES] } } }),
+        db().findPage({
+          page: 1,
+          pageSize: 1,
+          select: ['id'],
+          where: { mime: { $in: [...CONVERTIBLE_MIMES] } },
+        }),
       ]);
       return {
         total: totalRes.pagination.total as number,
@@ -67,10 +74,16 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
       };
     },
 
-    async listConvertibleFiles(page: number, pageSize: number, search?: string, mimeFilter?: string) {
-      const where: Record<string, unknown> = mimeFilter && CONVERTIBLE_MIMES.has(mimeFilter)
-        ? { mime: mimeFilter }
-        : { mime: { $in: [...CONVERTIBLE_MIMES] } };
+    async listConvertibleFiles(
+      page: number,
+      pageSize: number,
+      search?: string,
+      mimeFilter?: string
+    ) {
+      const where: Record<string, unknown> =
+        mimeFilter && CONVERTIBLE_MIMES.has(mimeFilter)
+          ? { mime: mimeFilter }
+          : { mime: { $in: [...CONVERTIBLE_MIMES] } };
       if (search?.trim()) where.name = { $containsi: search.trim() };
 
       const result = await db().findPage({
@@ -168,7 +181,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
                   path: newFmtFile.path ?? null,
                 };
                 // Delete old format file after new one is live
-                try { await provider.delete(fmt); } catch {}
+                try {
+                  await provider.delete(fmt);
+                } catch {}
               } catch {
                 // If a format variant fails, keep the old entry — don't abort the whole file
                 newFormats[fmtKey] = fmt;
@@ -191,7 +206,12 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
 
           // Delete old main file after DB is updated
           try {
-            await provider.delete({ url: record.url, hash: record.hash, ext: record.ext, name: record.name });
+            await provider.delete({
+              url: record.url,
+              hash: record.hash,
+              ext: record.ext,
+              name: record.name,
+            });
           } catch {}
 
           totalOriginalKB += record.size;

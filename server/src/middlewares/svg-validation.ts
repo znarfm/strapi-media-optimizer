@@ -37,7 +37,8 @@ type SvgRule = { pattern: RegExp; reason: string };
 const SVG_RULES: SvgRule[] = [
   { pattern: /<\s*(?:[a-z0-9-]+:)?script\b/i, reason: 'a script element' },
   {
-    pattern: /<\s*(?:[a-z0-9-]+:)?(?:iframe|object|embed|applet|frame|frameset|foreignObject|handler|audio|video)\b/i,
+    pattern:
+      /<\s*(?:[a-z0-9-]+:)?(?:iframe|object|embed|applet|frame|frameset|foreignObject|handler|audio|video)\b/i,
     reason: 'an embedded-content element',
   },
   {
@@ -60,7 +61,8 @@ const SVG_RULES: SvgRule[] = [
 
   // `data:image/png;base64,…` is legitimate and common, so only executable payloads are refused.
   {
-    pattern: /data\s*:\s*(?:text\/html|application\/(?:javascript|ecmascript|xhtml\+xml)|image\/svg\+xml)/i,
+    pattern:
+      /data\s*:\s*(?:text\/html|application\/(?:javascript|ecmascript|xhtml\+xml)|image\/svg\+xml)/i,
     reason: 'a data: URL carrying executable content',
   },
 
@@ -77,7 +79,9 @@ const SVG_RULES: SvgRule[] = [
   },
 ];
 
-export type SvgValidationResult = { outcome: 'valid' } | { outcome: 'invalid'; errorMessage: string };
+export type SvgValidationResult =
+  | { outcome: 'valid' }
+  | { outcome: 'invalid'; errorMessage: string };
 
 /** An SVG is claimed when either the client-sent mime type or the filename says so. */
 export function isSvgFile(file: UploadFile): boolean {
@@ -155,7 +159,8 @@ export async function validateSvgFile(
     if (raw.subarray(0, GZIP_MAGIC.length).equals(GZIP_MAGIC)) {
       return {
         outcome: 'invalid',
-        errorMessage: 'Compressed SVG (.svgz) uploads are not accepted — upload an uncompressed .svg instead.',
+        errorMessage:
+          'Compressed SVG (.svgz) uploads are not accepted — upload an uncompressed .svg instead.',
       };
     }
 

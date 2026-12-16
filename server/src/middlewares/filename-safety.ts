@@ -121,7 +121,10 @@ export function randomisedFilename(name: string): string {
 
 /** Control characters rendered visibly, so a rejection can be diagnosed from the log. */
 function describeForLog(name: string): string {
-  return name.replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return name.replace(
+    /[^\x20-\x7e]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
 }
 
 /**

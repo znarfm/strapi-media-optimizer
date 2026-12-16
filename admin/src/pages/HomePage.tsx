@@ -14,7 +14,6 @@ import {
   SingleSelect,
   SingleSelectOption,
   Tabs,
-  TextInput,
   Typography,
 } from '@strapi/design-system';
 import { Layouts, useNotification } from '@strapi/strapi/admin';
@@ -124,6 +123,7 @@ const UploadOptimizationPanel = () => {
   };
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     void load();
   }, [load]);
 
@@ -542,6 +542,7 @@ const LocalMigrationCard = () => {
   }, []);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     void loadLocalStats();
   }, [loadLocalStats]);
 
@@ -1999,6 +2000,7 @@ const ConversionPanel = () => {
   };
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     void loadStats();
     void loadFiles(1);
     getSettings()

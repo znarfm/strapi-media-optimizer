@@ -24,7 +24,8 @@ const LAUNCH_ACTION = '3 0 obj\n<< /Type /Action /S /Launch /F (calc.exe) >>\nen
 /** `#61` is `a`, so a viewer reads this as /JavaScript. */
 const HEX_ESCAPED_JS = '3 0 obj\n<< /Type /Action /S /J#61vaScript /JS (x) >>\nendobj\n';
 /** Page content that merely mentions the keyword — a security whitepaper, say. */
-const PROSE_ABOUT_JS = '4 0 obj\n<< /Length 44 >>\nstream\nBT (This guide covers /JavaScript) Tj ET\nendstream\nendobj\n';
+const PROSE_ABOUT_JS =
+  '4 0 obj\n<< /Length 44 >>\nstream\nBT (This guide covers /JavaScript) Tj ET\nendstream\nendobj\n';
 
 /** A skippable, non-object stream of `bytes` length — where the bulk of a real PDF lives. */
 function fillerStream(bytes: number): string {
@@ -36,7 +37,10 @@ function objectStreamWithJs(): Buffer {
   const inner = '6 0 obj\n<< /Type /Action /S /JavaScript /JS (app.alert(1)) >>\nendobj\n';
   const deflated = deflateSync(Buffer.from(inner, 'latin1'));
   return Buffer.concat([
-    Buffer.from(`7 0 obj\n<< /Type /ObjStm /Filter /FlateDecode /Length ${deflated.length} >>\nstream\n`, 'latin1'),
+    Buffer.from(
+      `7 0 obj\n<< /Type /ObjStm /Filter /FlateDecode /Length ${deflated.length} >>\nstream\n`,
+      'latin1'
+    ),
     deflated,
     Buffer.from('\nendstream\nendobj\n', 'latin1'),
   ]);
@@ -53,7 +57,11 @@ describe('PDF structural validation', () => {
   });
 
   it('accepts a PDF sent as octet-stream', async () => {
-    const file = files.make('doc.pdf', 'application/octet-stream', Buffer.from(HEADER + CLEAN_OBJ + TRAILER));
+    const file = files.make(
+      'doc.pdf',
+      'application/octet-stream',
+      Buffer.from(HEADER + CLEAN_OBJ + TRAILER)
+    );
     expect((await inspectPdfUpload(file)).outcome).toBe('valid');
   });
 
@@ -63,7 +71,9 @@ describe('PDF structural validation', () => {
   });
 
   it('rejects a file claiming .pdf that is not one', async () => {
-    const r = await inspectPdfUpload(files.make('doc.pdf', 'application/pdf', Buffer.from('not a pdf at all')));
+    const r = await inspectPdfUpload(
+      files.make('doc.pdf', 'application/pdf', Buffer.from('not a pdf at all'))
+    );
     expect(r.outcome).toBe('invalid');
   });
 
@@ -86,7 +96,8 @@ describe('PDF active content', () => {
   it('blocks a JavaScript action hidden in a compressed object stream', async () => {
     const r = await scanPdfActiveContent(pdf(HEADER, CLEAN_OBJ, objectStreamWithJs(), TRAILER));
     expect(r.outcome).toBe('blocked');
-    if (r.outcome === 'blocked') expect(r.diagnostic).toMatch(/compressed object stream/);
+    if (r.outcome !== 'blocked') throw new Error(`expected blocked, got ${r.outcome}`);
+    expect(r.diagnostic).toMatch(/compressed object stream/);
   });
 
   it('leaves a clean PDF alone', async () => {
@@ -109,14 +120,19 @@ describe('PDF active content', () => {
    * The payload is positioned so it straddles the 1MB read boundary. A carry-over bug would let it
    * through silently, which is the worst possible failure for this check.
    */
-  it.each([0, 1, 5, 12, 30])('blocks a JavaScript action %i bytes before a chunk boundary', async (offset) => {
-    const fixed = HEADER.length + CLEAN_OBJ.length;
-    const overhead = '5 0 obj\n<< /Length  >>\nstream\n\nendstream\nendobj\n'.length + 7;
-    const fillerBody = CHUNK - offset - fixed - overhead;
-    expect(fillerBody).toBeGreaterThan(0);
-    const r = await scanPdfActiveContent(pdf(HEADER, CLEAN_OBJ, fillerStream(fillerBody), JS_ACTION, TRAILER));
-    expect(r.outcome).toBe('blocked');
-  });
+  it.each([0, 1, 5, 12, 30])(
+    'blocks a JavaScript action %i bytes before a chunk boundary',
+    async (offset) => {
+      const fixed = HEADER.length + CLEAN_OBJ.length;
+      const overhead = '5 0 obj\n<< /Length  >>\nstream\n\nendstream\nendobj\n'.length + 7;
+      const fillerBody = CHUNK - offset - fixed - overhead;
+      expect(fillerBody).toBeGreaterThan(0);
+      const r = await scanPdfActiveContent(
+        pdf(HEADER, CLEAN_OBJ, fillerStream(fillerBody), JS_ACTION, TRAILER)
+      );
+      expect(r.outcome).toBe('blocked');
+    }
+  );
 
   it('blocks a JavaScript action after a stream body spanning several chunks', async () => {
     const r = await scanPdfActiveContent(
@@ -130,7 +146,9 @@ describe('PDF active content', () => {
    * *storing* the file. Size must never again be a reason the check stops applying.
    */
   it('scans a PDF larger than the old 64MB ceiling', async () => {
-    const r = await scanPdfActiveContent(pdf(HEADER, CLEAN_OBJ, fillerStream(70 * CHUNK), JS_ACTION, TRAILER));
+    const r = await scanPdfActiveContent(
+      pdf(HEADER, CLEAN_OBJ, fillerStream(70 * CHUNK), JS_ACTION, TRAILER)
+    );
     expect(r.outcome).toBe('blocked');
   });
 

@@ -130,16 +130,13 @@ export const setAssetChoiceDirect = (assetId: string, choice: OptimizationChoice
   const existing = getAssetPreference(assetId);
   const next: AssetOptimizationPreference = {
     choice,
-    custom: choice === 'custom' ? existing.custom ?? createCustomForAsset(assetId) : undefined,
+    custom: choice === 'custom' ? (existing.custom ?? createCustomForAsset(assetId)) : undefined,
   };
   assetPreferencesById.set(assetId, next);
   notify();
 };
 
-export const updateAssetCustomDirect = (
-  assetId: string,
-  patch: Partial<OptimizationSettings>
-) => {
+export const updateAssetCustomDirect = (assetId: string, patch: Partial<OptimizationSettings>) => {
   const existing = getAssetPreference(assetId);
   const base = existing.custom ?? createCustomForAsset(assetId);
   assetPreferencesById.set(assetId, {
@@ -205,11 +202,7 @@ export const openStagedUploadModal = (
   notify();
 };
 
-export const updateStagedFileDimensions = (
-  assetId: string,
-  width: number,
-  height: number
-) => {
+export const updateStagedFileDimensions = (assetId: string, width: number, height: number) => {
   if (!width || !height) return;
   assetDimensionsById.set(assetId, { width, height });
 
@@ -316,7 +309,7 @@ export const setDraftChoice = (choice: OptimizationChoice) => {
     choice,
     custom:
       choice === 'custom'
-        ? draftPreference.custom ?? createCustomForAsset(editingAssetId ?? '')
+        ? (draftPreference.custom ?? createCustomForAsset(editingAssetId ?? ''))
         : undefined,
   };
   notify();
@@ -412,7 +405,12 @@ const findPreferenceByAssetName = (
   return undefined;
 };
 
-const findCardForFile = (file: File, parsed: Record<string, unknown>, index: number, batchSize: number) => {
+const findCardForFile = (
+  file: File,
+  parsed: Record<string, unknown>,
+  index: number,
+  batchSize: number
+) => {
   if (batchSize > 1 && batchSize === cardsSnapshot.length) {
     return cardsSnapshot[index];
   }
@@ -577,10 +575,7 @@ const transformUploadFormData = (sourceFormData: FormData): FormData => {
       preference,
     });
 
-    nextFormData.append(
-      'fileInfo',
-      JSON.stringify(buildFileInfoPayload(parsed, preference))
-    );
+    nextFormData.append('fileInfo', JSON.stringify(buildFileInfoPayload(parsed, preference)));
   });
 
   nextFormData.append('imageOptimizerPreferences', JSON.stringify(preferencesPayload));
@@ -642,12 +637,7 @@ export const patchUploadFetch = () => {
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : null;
-    const url =
-      typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const method = init?.method ?? request?.method;
     const body = init?.body ?? request?.body;
 

@@ -33,7 +33,10 @@ function s3ContextFromBody(body: S3Body) {
 
 export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async preview(ctx: any) {
-    const { oldUrlPrefix, newUrlPrefix } = ctx.request.body as { oldUrlPrefix?: string; newUrlPrefix?: string };
+    const { oldUrlPrefix, newUrlPrefix } = ctx.request.body as {
+      oldUrlPrefix?: string;
+      newUrlPrefix?: string;
+    };
     const oldP = (oldUrlPrefix ?? '').trim();
     const newP = (newUrlPrefix ?? '').trim();
     if (!oldP || !newP) {
@@ -44,16 +47,24 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return;
     }
     try {
-      const result = await strapi.plugin(PLUGIN_NAME).service('migration').previewUrlReplace(oldP, newP);
+      const result = await strapi
+        .plugin(PLUGIN_NAME)
+        .service('migration')
+        .previewUrlReplace(oldP, newP);
       ctx.body = { data: result };
     } catch (e) {
       ctx.status = 400;
-      ctx.body = { error: { message: e instanceof Error ? e.message : 'URL migration preview failed' } };
+      ctx.body = {
+        error: { message: e instanceof Error ? e.message : 'URL migration preview failed' },
+      };
     }
   },
 
   async replaceUrls(ctx: any) {
-    const { oldUrlPrefix, newUrlPrefix } = ctx.request.body as { oldUrlPrefix?: string; newUrlPrefix?: string };
+    const { oldUrlPrefix, newUrlPrefix } = ctx.request.body as {
+      oldUrlPrefix?: string;
+      newUrlPrefix?: string;
+    };
     const oldP = (oldUrlPrefix ?? '').trim();
     const newP = (newUrlPrefix ?? '').trim();
     if (!oldP || !newP) {
@@ -64,11 +75,16 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return;
     }
     try {
-      const result = await strapi.plugin(PLUGIN_NAME).service('migration').applyUrlReplace(oldP, newP);
+      const result = await strapi
+        .plugin(PLUGIN_NAME)
+        .service('migration')
+        .applyUrlReplace(oldP, newP);
       ctx.body = { data: result };
     } catch (e) {
       ctx.status = 400;
-      ctx.body = { error: { message: e instanceof Error ? e.message : 'URL migration replace failed' } };
+      ctx.body = {
+        error: { message: e instanceof Error ? e.message : 'URL migration replace failed' },
+      };
     }
   },
 
@@ -96,7 +112,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       ctx.body = { data: result };
     } catch (e) {
       ctx.status = 400;
-      ctx.body = { error: { message: e instanceof Error ? e.message : 'S3 connection test failed' } };
+      ctx.body = {
+        error: { message: e instanceof Error ? e.message : 'S3 connection test failed' },
+      };
     }
   },
 
@@ -120,11 +138,14 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return;
     }
     try {
-      const result = await strapi.plugin(PLUGIN_NAME).service('migration').copyS3Batch({
-        ...ctxS3,
-        continuationToken: body.continuationToken,
-        maxKeys: body.maxKeys,
-      });
+      const result = await strapi
+        .plugin(PLUGIN_NAME)
+        .service('migration')
+        .copyS3Batch({
+          ...ctxS3,
+          continuationToken: body.continuationToken,
+          maxKeys: body.maxKeys,
+        });
       ctx.body = { data: result };
     } catch (e) {
       ctx.status = 400;

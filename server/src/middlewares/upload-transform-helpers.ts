@@ -2,11 +2,7 @@ import { writeFile } from 'fs/promises';
 import path from 'path';
 import { getSharp } from '../host-sharp';
 import type { Core } from '@strapi/strapi';
-import {
-  PLUGIN_NAME,
-  type OptimizationMode,
-  type OptimizationSettings,
-} from '../constants';
+import { PLUGIN_NAME, type OptimizationMode, type OptimizationSettings } from '../constants';
 import type { PluginSettings } from '../services/settings';
 import { applyFileTypePolicy } from './file-type-policy';
 import { checkUploadFilename, randomisedFilename } from './filename-safety';
@@ -132,7 +128,8 @@ export function syncFileInfoNameWithMultipartFile(
       if (typeof fi === 'string') {
         const parsed: unknown = JSON.parse(fi);
         if (Array.isArray(parsed)) {
-          if (parsed[fileIndex]) applyWebpNameToFileInfoObject(parsed[fileIndex] as Record<string, unknown>, file);
+          if (parsed[fileIndex])
+            applyWebpNameToFileInfoObject(parsed[fileIndex] as Record<string, unknown>, file);
           root.fileInfo = parsed.map((item) => JSON.stringify(item));
         } else {
           applyWebpNameToFileInfoObject(parsed as Record<string, unknown>, file);
@@ -142,7 +139,9 @@ export function syncFileInfoNameWithMultipartFile(
         for (let i = 0; i < fi.length; i++) {
           const item = fi[i];
           const obj =
-            typeof item === 'string' ? (JSON.parse(item) as Record<string, unknown>) : (item as Record<string, unknown>);
+            typeof item === 'string'
+              ? (JSON.parse(item) as Record<string, unknown>)
+              : (item as Record<string, unknown>);
           if (i === fileIndex) applyWebpNameToFileInfoObject(obj, file);
           fi[i] = typeof item === 'string' ? JSON.stringify(obj) : obj;
         }
@@ -160,7 +159,6 @@ export function syncFileInfoNameWithMultipartFile(
     }
   }
 }
-
 
 /**
  * Every endpoint that accepts multipart file bytes, verified against `@strapi/upload`'s own route
@@ -182,13 +180,20 @@ export function syncFileInfoNameWithMultipartFile(
  */
 const UPLOAD_ENDPOINT = /(?:^|\/)upload(?:\/files(?:\/[^/]+\/replace)?|\/unstable\/stream)?$/;
 
-export function isStrapiMultipartUpload(ctx: { request?: { method?: string; files?: { files?: unknown } }; path?: string }) {
+export function isStrapiMultipartUpload(ctx: {
+  request?: { method?: string; files?: { files?: unknown } };
+  path?: string;
+}) {
   if (ctx.request?.method !== 'POST' || !ctx.request?.files?.files) return false;
   const p = (ctx.path || '').replace(/\/+$/, '') || ctx.path || '';
   return UPLOAD_ENDPOINT.test(p) || p.includes('/plugins/upload');
 }
 
-export async function convertRasterUploadToWebP(strapi: Core.Strapi, file: UploadFile, webpQuality: number) {
+export async function convertRasterUploadToWebP(
+  strapi: Core.Strapi,
+  file: UploadFile,
+  webpQuality: number
+) {
   await optimizeRasterUpload(strapi, file, 'webp', {
     mode: 'webp',
     webpQuality,
@@ -348,17 +353,15 @@ async function transformSingleUpload(
   fileIndex: number,
   settings: UploadSettings
 ) {
-  const {
-    pdfValidationEnabled,
-    maxSvgSizeMb,
-    blockPdfActiveContent,
-  } = settings;
+  const { pdfValidationEnabled, maxSvgSizeMb, blockPdfActiveContent } = settings;
 
   if (pdfValidationEnabled) {
     const pdfCheck = await inspectPdfUpload(file);
     if (pdfCheck.outcome === 'invalid') {
       if (pdfCheck.diagnostic) {
-        strapi.log.warn(`${LOG_PREFIX} "${file.originalFilename}" rejected — ${pdfCheck.diagnostic}`);
+        strapi.log.warn(
+          `${LOG_PREFIX} "${file.originalFilename}" rejected — ${pdfCheck.diagnostic}`
+        );
       }
       throw new UploadRejectedError(pdfCheck.errorMessage);
     }
@@ -415,10 +418,7 @@ async function transformSingleUpload(
 }
 
 export async function processUploadFiles(ctx: any, strapi: Core.Strapi) {
-  const settings = (await strapi
-    .plugin(PLUGIN_NAME)
-    .service('settings')
-    .get()) as UploadSettings;
+  const settings = (await strapi.plugin(PLUGIN_NAME).service('settings').get()) as UploadSettings;
 
   const files = ctx.request.files?.files;
   if (!files) return;

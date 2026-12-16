@@ -75,16 +75,22 @@ function parsePreferencesArray(roots: Record<string, unknown>[]): UploadFilePref
     if (!raw) continue;
     const parsed = parseJsonSafe(raw);
     if (Array.isArray(parsed)) {
-      return parsed.filter(
-        (item): item is UploadFilePreferenceEntry =>
-          Boolean(item && typeof item === 'object' && typeof (item as UploadFilePreferenceEntry).fileName === 'string')
+      return parsed.filter((item): item is UploadFilePreferenceEntry =>
+        Boolean(
+          item &&
+          typeof item === 'object' &&
+          typeof (item as UploadFilePreferenceEntry).fileName === 'string'
+        )
       );
     }
   }
   return [];
 }
 
-function getFileInfoObject(roots: Record<string, unknown>[], fileIndex: number): Record<string, unknown> | null {
+function getFileInfoObject(
+  roots: Record<string, unknown>[],
+  fileIndex: number
+): Record<string, unknown> | null {
   for (const root of roots) {
     const fi = root.fileInfo;
     if (!fi) continue;
@@ -124,7 +130,8 @@ export function extractFilePreference(
 
   const preferences = parsePreferencesArray(roots);
   const fileInfo = getFileInfoObject(roots, fileIndex);
-  const assetId = typeof fileInfo?.optimizerAssetId === 'string' ? fileInfo.optimizerAssetId : undefined;
+  const assetId =
+    typeof fileInfo?.optimizerAssetId === 'string' ? fileInfo.optimizerAssetId : undefined;
   const normalizedTarget = fileName.trim().toLowerCase();
 
   let matched: UploadFilePreferenceEntry | undefined;
@@ -279,7 +286,9 @@ export function stripOptimizerFieldsFromFileInfo(ctx: { request?: { body?: unkno
           }
           return item;
         });
-        root.fileInfo = cleaned.map((item) => (typeof item === 'string' ? item : JSON.stringify(item)));
+        root.fileInfo = cleaned.map((item) =>
+          typeof item === 'string' ? item : JSON.stringify(item)
+        );
         rootChanged = true;
       } else if (parsed && typeof parsed === 'object') {
         if (cleanFileInfoObj(parsed as Record<string, unknown>)) {
@@ -315,7 +324,11 @@ export function stripOptimizerFieldsFromFileInfo(ctx: { request?: { body?: unkno
 
   if (typeof body.data === 'string') {
     const parsedData = parseJsonSafe(body.data);
-    if (parsedData && typeof parsedData === 'object' && cleanRoot(parsedData as Record<string, unknown>)) {
+    if (
+      parsedData &&
+      typeof parsedData === 'object' &&
+      cleanRoot(parsedData as Record<string, unknown>)
+    ) {
       body.data = JSON.stringify(parsedData);
     }
   } else if (body.data && typeof body.data === 'object') {

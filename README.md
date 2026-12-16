@@ -63,23 +63,23 @@ export default ({ env }) => ({
     enabled: true,
     config: {
       // --- Upload optimization ---
-      defaultChoice: 'global',        // 'global' | 'original' | 'custom'
-      defaultMode: 'webp',            // 'webp' | 'compress'
-      webpQuality: 82,                // 1–100
-      jpegQuality: 80,                // 1–100 (used in 'compress' mode)
-      pngCompressionLevel: 9,         // 0–9 (used in 'compress' mode)
-      webpConversionEnabled: true,    // false disables default optimization (validation still runs)
+      defaultChoice: 'global', // 'global' | 'original' | 'custom'
+      defaultMode: 'webp', // 'webp' | 'compress'
+      webpQuality: 82, // 1–100
+      jpegQuality: 80, // 1–100 (used in 'compress' mode)
+      pngCompressionLevel: 9, // 0–9 (used in 'compress' mode)
+      webpConversionEnabled: true, // false disables default optimization (validation still runs)
 
       // --- Upload security ---
       fileTypePolicyEnabled: true,
-      allowedFileExtensions: [],      // [] = recommended set; explicit array replaces it
-      blockMultipleExtensions: true,  // reject e.g. shell.php.jpg
+      allowedFileExtensions: [], // [] = recommended set; explicit array replaces it
+      blockMultipleExtensions: true, // reject e.g. shell.php.jpg
       randomizeStoredFilenames: false,
 
       // --- Document validation ---
       pdfValidationEnabled: true,
-      blockPdfActiveContent: true,    // reject PDFs with JavaScript or /Launch actions
-      maxSvgSizeMb: 5,                // 1–50 MB
+      blockPdfActiveContent: true, // reject PDFs with JavaScript or /Launch actions
+      maxSvgSizeMb: 5, // 1–50 MB
     },
   },
 });
@@ -89,33 +89,33 @@ export default ({ env }) => ({
 
 ## Configuration Reference
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `defaultChoice` | `'global' \| 'original' \| 'custom'` | `'global'` | Default pre-upload choice |
-| `defaultMode` | `'webp' \| 'compress'` | `'webp'` | Global optimization mode |
-| `webpQuality` | `1–100` | `82` | Lossy WebP quality |
-| `jpegQuality` | `1–100` | `80` | JPEG quality in `compress` mode |
-| `pngCompressionLevel` | `0–9` | `9` | PNG compression level in `compress` mode |
-| `webpConversionEnabled` | `boolean` | `true` | Master toggle for default optimization |
-| `fileTypePolicyEnabled` | `boolean` | `true` | Enforce extension allow-list + magic-byte checks |
-| `allowedFileExtensions` | `string[]` | `[]` | Empty = recommended set; non-empty replaces it |
-| `blockMultipleExtensions` | `boolean` | `true` | Reject risky double extensions |
-| `randomizeStoredFilenames` | `boolean` | `false` | Replace stored filename with a random token |
-| `pdfValidationEnabled` | `boolean` | `true` | Verify `%PDF-` header and `%%EOF` trailer |
-| `blockPdfActiveContent` | `boolean` | `true` | Reject PDFs containing `/JavaScript` or `/Launch` |
-| `maxSvgSizeMb` | `1–50` | `5` | Max SVG size scanned (host `strapi::body` owns all other limits) |
+| Key                        | Type                                 | Default    | Description                                                      |
+| -------------------------- | ------------------------------------ | ---------- | ---------------------------------------------------------------- |
+| `defaultChoice`            | `'global' \| 'original' \| 'custom'` | `'global'` | Default pre-upload choice                                        |
+| `defaultMode`              | `'webp' \| 'compress'`               | `'webp'`   | Global optimization mode                                         |
+| `webpQuality`              | `1–100`                              | `82`       | Lossy WebP quality                                               |
+| `jpegQuality`              | `1–100`                              | `80`       | JPEG quality in `compress` mode                                  |
+| `pngCompressionLevel`      | `0–9`                                | `9`        | PNG compression level in `compress` mode                         |
+| `webpConversionEnabled`    | `boolean`                            | `true`     | Master toggle for default optimization                           |
+| `fileTypePolicyEnabled`    | `boolean`                            | `true`     | Enforce extension allow-list + magic-byte checks                 |
+| `allowedFileExtensions`    | `string[]`                           | `[]`       | Empty = recommended set; non-empty replaces it                   |
+| `blockMultipleExtensions`  | `boolean`                            | `true`     | Reject risky double extensions                                   |
+| `randomizeStoredFilenames` | `boolean`                            | `false`    | Replace stored filename with a random token                      |
+| `pdfValidationEnabled`     | `boolean`                            | `true`     | Verify `%PDF-` header and `%%EOF` trailer                        |
+| `blockPdfActiveContent`    | `boolean`                            | `true`     | Reject PDFs containing `/JavaScript` or `/Launch`                |
+| `maxSvgSizeMb`             | `1–50`                               | `5`        | Max SVG size scanned (host `strapi::body` owns all other limits) |
 
 ## Permissions
 
 Configure under **Settings → Roles → Media Optimizer**:
 
-| Action | Unlocks |
-|---|---|
-| `settings.read` / `settings.update` | View / save plugin settings |
-| `conversion.list` / `conversion.convert` | View / run bulk WebP conversion |
-| `migration.preview` / `migration.replace-urls` | Preview / apply DB URL rewrites |
-| `migration.local-to-cloud` | Migrate local files to S3 |
-| `migration.batch-copy` / `migration.batch-delete` | S3 batch copy / delete |
+| Action                                            | Unlocks                         |
+| ------------------------------------------------- | ------------------------------- |
+| `settings.read` / `settings.update`               | View / save plugin settings     |
+| `conversion.list` / `conversion.convert`          | View / run bulk WebP conversion |
+| `migration.preview` / `migration.replace-urls`    | Preview / apply DB URL rewrites |
+| `migration.local-to-cloud`                        | Migrate local files to S3       |
+| `migration.batch-copy` / `migration.batch-delete` | S3 batch copy / delete          |
 
 ## Development
 

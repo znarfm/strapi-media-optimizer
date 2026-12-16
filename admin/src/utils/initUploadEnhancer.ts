@@ -46,7 +46,8 @@ const getAuthToken = (): string | null => {
 
 export const loadGlobalSettings = async () => {
   try {
-    const backendURL = (window as unknown as { strapi?: { backendURL?: string } }).strapi?.backendURL;
+    const backendURL = (window as unknown as { strapi?: { backendURL?: string } }).strapi
+      ?.backendURL;
     if (!backendURL) {
       return;
     }
@@ -107,10 +108,7 @@ const isActionButtonLabel = (btn: Element, keywords: string[]) => {
 const isUploadPendingModal = (root: Element) => {
   const text = root.textContent?.toLowerCase() ?? '';
 
-  if (
-    text.includes('ready to upload') ||
-    text.includes('manage the assets before adding')
-  ) {
+  if (text.includes('ready to upload') || text.includes('manage the assets before adding')) {
     return true;
   }
 
@@ -150,9 +148,9 @@ const isOptimizerMutationNode = (node: Node): boolean => {
 
   return Boolean(
     node.id === 'media-optimizer-upload-bridge' ||
-      node.closest(
-        '#media-optimizer-upload-bridge, [data-optimizer-action-host], [data-optimizer-footer-host], [data-optimizer-staged-modal]'
-      )
+    node.closest(
+      '#media-optimizer-upload-bridge, [data-optimizer-action-host], [data-optimizer-footer-host], [data-optimizer-staged-modal]'
+    )
   );
 };
 
@@ -269,7 +267,11 @@ const findUploadDialog = () => {
     ...document.querySelectorAll('[aria-modal="true"]'),
   ];
 
-  return candidates.find((el) => !el.hasAttribute('data-optimizer-staged-modal') && isUploadPendingModal(el)) ?? null;
+  return (
+    candidates.find(
+      (el) => !el.hasAttribute('data-optimizer-staged-modal') && isUploadPendingModal(el)
+    ) ?? null
+  );
 };
 
 const cleanupEnhancerDom = () => {
@@ -452,8 +454,10 @@ const isInsideMediaLibraryOrInput = (target: Element | null) => {
   }
   return Boolean(
     target.closest('[role="dialog"]') ||
-      document.querySelector('[data-testid="assets-dropzone"], [data-testid="editor-file-drop-zone"]') ||
-      target.tagName === 'INPUT'
+    document.querySelector(
+      '[data-testid="assets-dropzone"], [data-testid="editor-file-drop-zone"]'
+    ) ||
+    target.tagName === 'INPUT'
   );
 };
 

@@ -90,7 +90,10 @@ export const EXTENSION_RULES: Record<string, ExtensionRule> = {
   },
   xlsx: {
     group: 'document',
-    detectedMimes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ZIP_CONTAINER],
+    detectedMimes: [
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ZIP_CONTAINER,
+    ],
   },
   pptx: {
     group: 'document',
@@ -99,7 +102,10 @@ export const EXTENSION_RULES: Record<string, ExtensionRule> = {
       ZIP_CONTAINER,
     ],
   },
-  odt: { group: 'document', detectedMimes: ['application/vnd.oasis.opendocument.text', ZIP_CONTAINER] },
+  odt: {
+    group: 'document',
+    detectedMimes: ['application/vnd.oasis.opendocument.text', ZIP_CONTAINER],
+  },
   ods: {
     group: 'document',
     detectedMimes: ['application/vnd.oasis.opendocument.spreadsheet', ZIP_CONTAINER],
@@ -141,12 +147,15 @@ const GROUP_LABELS: { group: FileGroup; label: string }[] = [
 ];
 
 /** Grouped for the admin panel, so the form never keeps its own copy of the list. */
-export const SUPPORTED_EXTENSION_GROUPS: { group: FileGroup; label: string; extensions: string[] }[] =
-  GROUP_LABELS.map(({ group, label }) => ({
-    group,
-    label,
-    extensions: SUPPORTED_EXTENSIONS.filter((ext) => EXTENSION_RULES[ext].group === group),
-  }));
+export const SUPPORTED_EXTENSION_GROUPS: {
+  group: FileGroup;
+  label: string;
+  extensions: string[];
+}[] = GROUP_LABELS.map(({ group, label }) => ({
+  group,
+  label,
+  extensions: SUPPORTED_EXTENSIONS.filter((ext) => EXTENSION_RULES[ext].group === group),
+}));
 
 /**
  * Enabled by default: the formats a public website actually publishes.
@@ -157,10 +166,30 @@ export const SUPPORTED_EXTENSION_GROUPS: { group: FileGroup; label: string; exte
  * absent for the same reason. Save as `.docx` / `.xlsx` / `.pptx`, or enable them knowingly.
  */
 export const DEFAULT_ALLOWED_EXTENSIONS: string[] = [
-  'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'svg',
-  'pdf', 'docx', 'xlsx', 'pptx', 'csv',
-  'mp4', 'webm', 'mov',
-  'mp3', 'wav', 'ogg', 'm4a',
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'webp',
+  'avif',
+  'bmp',
+  'tif',
+  'tiff',
+  'heic',
+  'heif',
+  'svg',
+  'pdf',
+  'docx',
+  'xlsx',
+  'pptx',
+  'csv',
+  'mp4',
+  'webm',
+  'mov',
+  'mp3',
+  'wav',
+  'ogg',
+  'm4a',
 ];
 
 /**
@@ -170,23 +199,132 @@ export const DEFAULT_ALLOWED_EXTENSIONS: string[] = [
  */
 const RISKY_INTERIOR_EXTENSIONS = new Set([
   // Native executables and installers
-  'exe', 'dll', 'so', 'dylib', 'msi', 'msp', 'msix', 'appx', 'com', 'scr', 'pif', 'cpl', 'ocx',
-  'sys', 'drv', 'efi', 'elf', 'bin', 'run', 'apk', 'dex', 'deb', 'rpm', 'pkg', 'dmg', 'iso', 'img',
+  'exe',
+  'dll',
+  'so',
+  'dylib',
+  'msi',
+  'msp',
+  'msix',
+  'appx',
+  'com',
+  'scr',
+  'pif',
+  'cpl',
+  'ocx',
+  'sys',
+  'drv',
+  'efi',
+  'elf',
+  'bin',
+  'run',
+  'apk',
+  'dex',
+  'deb',
+  'rpm',
+  'pkg',
+  'dmg',
+  'iso',
+  'img',
   // Shell and scripting
-  'bat', 'cmd', 'ps1', 'psm1', 'psc1', 'sh', 'bash', 'zsh', 'csh', 'ksh', 'vbs', 'vbe', 'vb',
-  'js', 'mjs', 'cjs', 'jse', 'wsf', 'wsh', 'wsc', 'sct', 'hta', 'lnk', 'reg', 'inf', 'url',
-  'py', 'pyc', 'pyw', 'pl', 'rb', 'lua', 'tcl', 'awk', 'r', 'groovy',
+  'bat',
+  'cmd',
+  'ps1',
+  'psm1',
+  'psc1',
+  'sh',
+  'bash',
+  'zsh',
+  'csh',
+  'ksh',
+  'vbs',
+  'vbe',
+  'vb',
+  'js',
+  'mjs',
+  'cjs',
+  'jse',
+  'wsf',
+  'wsh',
+  'wsc',
+  'sct',
+  'hta',
+  'lnk',
+  'reg',
+  'inf',
+  'url',
+  'py',
+  'pyc',
+  'pyw',
+  'pl',
+  'rb',
+  'lua',
+  'tcl',
+  'awk',
+  'r',
+  'groovy',
   // Server-side handlers
-  'php', 'php3', 'php4', 'php5', 'php7', 'phps', 'phtml', 'pht', 'phar',
-  'asp', 'aspx', 'ashx', 'asmx', 'ascx', 'cer',
-  'jsp', 'jspx', 'jspf', 'jhtml', 'cgi', 'fcgi', 'pcgi', 'jar', 'war', 'ear', 'class',
-  'htaccess', 'htpasswd',
+  'php',
+  'php3',
+  'php4',
+  'php5',
+  'php7',
+  'phps',
+  'phtml',
+  'pht',
+  'phar',
+  'asp',
+  'aspx',
+  'ashx',
+  'asmx',
+  'ascx',
+  'cer',
+  'jsp',
+  'jspx',
+  'jspf',
+  'jhtml',
+  'cgi',
+  'fcgi',
+  'pcgi',
+  'jar',
+  'war',
+  'ear',
+  'class',
+  'htaccess',
+  'htpasswd',
   // Browser-executed markup
-  'htm', 'html', 'xhtml', 'shtml', 'xml', 'xsl', 'xslt', 'svg', 'svgz', 'swf', 'mht', 'mhtml',
+  'htm',
+  'html',
+  'xhtml',
+  'shtml',
+  'xml',
+  'xsl',
+  'xslt',
+  'svg',
+  'svgz',
+  'swf',
+  'mht',
+  'mhtml',
   // Macro-enabled Office
-  'docm', 'dotm', 'xlsm', 'xltm', 'xlam', 'pptm', 'potm', 'ppam', 'sldm',
+  'docm',
+  'dotm',
+  'xlsm',
+  'xltm',
+  'xlam',
+  'pptm',
+  'potm',
+  'ppam',
+  'sldm',
   // Archives — hide a second payload and are never the effective extension we want
-  'zip', 'rar', '7z', 'gz', 'bz2', 'xz', 'tar', 'cab', 'z',
+  'zip',
+  'rar',
+  '7z',
+  'gz',
+  'bz2',
+  'xz',
+  'tar',
+  'cab',
+  'z',
   // Every format we ourselves recognise, so `photo.jpg.png` is caught too
   ...SUPPORTED_EXTENSIONS,
 ]);
@@ -316,7 +454,10 @@ export async function applyFileTypePolicy(
   try {
     head = await readHeadBytes(file, TYPE_SNIFF_BYTES);
   } catch {
-    return { outcome: 'rejected', errorMessage: 'Unable to read the uploaded file for validation.' };
+    return {
+      outcome: 'rejected',
+      errorMessage: 'Unable to read the uploaded file for validation.',
+    };
   }
 
   if (head.length === 0) {

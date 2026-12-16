@@ -1,8 +1,8 @@
-import { PLUGIN_ID } from "./pluginId";
-import { Initializer } from "./components/Initializer";
-import { PluginIcon } from "./components/PluginIcon";
-import { initUploadEnhancer } from "./utils/initUploadEnhancer";
-import { patchUploadFetch } from "./utils/uploadAssetStore";
+import { PLUGIN_ID } from './pluginId';
+import { Initializer } from './components/Initializer';
+import { PluginIcon } from './components/PluginIcon';
+import { initUploadEnhancer } from './utils/initUploadEnhancer';
+import { patchUploadFetch } from './utils/uploadAssetStore';
 
 const prefixPluginTranslations = (
   trad: Record<string, string>,
@@ -21,10 +21,10 @@ export default {
       icon: PluginIcon,
       intlLabel: {
         id: `${PLUGIN_ID}.plugin.name`,
-        defaultMessage: "Media Optimizer",
+        defaultMessage: 'Media Optimizer',
       },
       Component: async () => {
-        const { App } = await import("./pages/App");
+        const { App } = await import('./pages/App');
 
         return App;
       },
@@ -47,9 +47,7 @@ export default {
     return Promise.all(
       locales.map(async (locale) => {
         try {
-          const { default: data } = await import(
-            `./translations/${locale}.json`
-          );
+          const { default: data } = await import(`./translations/${locale}.json`);
 
           return { data: prefixPluginTranslations(data, PLUGIN_ID), locale };
         } catch {

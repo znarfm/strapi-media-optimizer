@@ -311,7 +311,10 @@ async function advance(state: ScanState, atEof: boolean): Promise<PdfActiveConte
 
       if (keywordAt === -1) {
         // Resume just far enough back that a keyword split across chunks is still found.
-        state.cursor = Math.max(state.regionStart, state.pending.length - (STREAM_KEYWORD.length - 1));
+        state.cursor = Math.max(
+          state.regionStart,
+          state.pending.length - (STREAM_KEYWORD.length - 1)
+        );
 
         const regionLength = state.pending.length - state.regionStart;
         if (atEof || regionLength > MAX_PENDING_OBJECT_BYTES) {

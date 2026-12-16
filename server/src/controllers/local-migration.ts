@@ -20,9 +20,16 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       secretAccessKey?: string;
     };
 
-    if (!body.region?.trim() || !body.bucket?.trim() || !body.accessKeyId?.trim() || !body.secretAccessKey?.trim()) {
+    if (
+      !body.region?.trim() ||
+      !body.bucket?.trim() ||
+      !body.accessKeyId?.trim() ||
+      !body.secretAccessKey?.trim()
+    ) {
       ctx.status = 400;
-      ctx.body = { error: { message: 'Region, bucket, access key ID, and secret access key are required.' } };
+      ctx.body = {
+        error: { message: 'Region, bucket, access key ID, and secret access key are required.' },
+      };
       return;
     }
 
@@ -36,7 +43,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       ctx.body = { data: result };
     } catch (e) {
       ctx.status = 400;
-      ctx.body = { error: { message: e instanceof Error ? e.message : 'S3 connection test failed' } };
+      ctx.body = {
+        error: { message: e instanceof Error ? e.message : 'S3 connection test failed' },
+      };
     }
   },
 
@@ -63,7 +72,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     ) {
       ctx.status = 400;
       ctx.body = {
-        error: { message: 'Region, bucket, access key ID, secret access key, and base URL are required.' },
+        error: {
+          message: 'Region, bucket, access key ID, secret access key, and base URL are required.',
+        },
       };
       return;
     }
@@ -76,19 +87,23 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     }
 
     const offset = typeof body.offset === 'number' && body.offset >= 0 ? body.offset : 0;
-    const batchSize = typeof body.batchSize === 'number' ? Math.min(20, Math.max(1, body.batchSize)) : 5;
+    const batchSize =
+      typeof body.batchSize === 'number' ? Math.min(20, Math.max(1, body.batchSize)) : 5;
 
     try {
-      const result = await strapi.plugin(PLUGIN_NAME).service('localMigration').migrateBatch(offset, batchSize, {
-        region: body.region.trim(),
-        bucket: body.bucket.trim(),
-        accessKeyId: body.accessKeyId.trim(),
-        secretAccessKey: body.secretAccessKey.trim(),
-        baseUrl,
-        keyPrefix: body.keyPrefix?.trim() ?? '',
-        preserveFolders: body.preserveFolders === true,
-        deleteLocal: body.deleteLocal === true,
-      });
+      const result = await strapi
+        .plugin(PLUGIN_NAME)
+        .service('localMigration')
+        .migrateBatch(offset, batchSize, {
+          region: body.region.trim(),
+          bucket: body.bucket.trim(),
+          accessKeyId: body.accessKeyId.trim(),
+          secretAccessKey: body.secretAccessKey.trim(),
+          baseUrl,
+          keyPrefix: body.keyPrefix?.trim() ?? '',
+          preserveFolders: body.preserveFolders === true,
+          deleteLocal: body.deleteLocal === true,
+        });
       ctx.body = { data: result };
     } catch (e) {
       ctx.status = 400;
