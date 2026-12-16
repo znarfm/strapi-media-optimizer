@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "security-audit": {
+      "commit": "8304034de403082b389a20eeef0e19ad4bc2078c",
+      "computedHash": "df0d54d306c357ffbca083c3a88f8344086636c4a3affedb40eddabea4bd2aac",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
