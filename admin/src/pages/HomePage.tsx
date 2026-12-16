@@ -46,32 +46,18 @@ const UploadOptimizationPanel = () => {
   const { toggleNotification } = useNotification();
   /** Ranges come from the server with the settings payload — never hardcoded here. */
   const [limits, setLimits] = useState<SettingsLimits>({
-    minSvgSizeMb: 1,
-    maxSvgSizeMb: 50,
     minWebpQuality: 1,
     maxWebpQuality: 100,
     minJpegQuality: 1,
     maxJpegQuality: 100,
     minPngCompressionLevel: 0,
     maxPngCompressionLevel: 9,
-    supportedFileExtensions: [],
-    supportedFileExtensionGroups: [],
-    defaultFileExtensions: [],
   });
   const [defaultChoice, setDefaultChoice] = useState<OptimizationChoice>('global');
   const [defaultMode, setDefaultMode] = useState<OptimizationMode>('webp');
   const [quality, setQuality] = useState(82);
   const [jpegQuality, setJpegQuality] = useState(80);
   const [pngCompressionLevel, setPngCompressionLevel] = useState(9);
-  const [pdfValidation, setPdfValidation] = useState(true);
-  const [blockActiveContent, setBlockActiveContent] = useState(true);
-  /** Held as a string so the field can be cleared while typing; validated on save. */
-  const [maxSvgSize, setMaxSvgSize] = useState('5');
-  const [typePolicy, setTypePolicy] = useState(true);
-  const [allowedExtensions, setAllowedExtensions] = useState<string[]>([]);
-  const [showAdvancedExtensions, setShowAdvancedExtensions] = useState(false);
-  const [blockMultiExt, setBlockMultiExt] = useState(true);
-  const [randomizeNames, setRandomizeNames] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -85,13 +71,6 @@ const UploadOptimizationPanel = () => {
       setQuality(s.webpQuality);
       setJpegQuality(s.jpegQuality ?? 80);
       setPngCompressionLevel(s.pngCompressionLevel ?? 9);
-      setPdfValidation(s.pdfValidationEnabled);
-      setMaxSvgSize(String(s.maxSvgSizeMb));
-      setBlockActiveContent(s.blockPdfActiveContent);
-      setTypePolicy(s.fileTypePolicyEnabled);
-      setAllowedExtensions(s.allowedFileExtensions ?? []);
-      setBlockMultiExt(s.blockMultipleExtensions);
-      setRandomizeNames(s.randomizeStoredFilenames);
     } catch (e) {
       toggleNotification({
         type: 'danger',
@@ -102,51 +81,12 @@ const UploadOptimizationPanel = () => {
     }
   }, [toggleNotification]);
 
-  const toggleExtension = (ext: string, on: boolean) => {
-    setAllowedExtensions((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(ext);
-      else next.delete(ext);
-      return [...next].sort();
-    });
-  };
-
-  const toggleGroup = (extensions: string[], on: boolean) => {
-    setAllowedExtensions((prev) => {
-      const next = new Set(prev);
-      for (const ext of extensions) {
-        if (on) next.add(ext);
-        else next.delete(ext);
-      }
-      return [...next].sort();
-    });
-  };
-
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect
     void load();
   }, [load]);
 
   const save = async () => {
-    const parsedSvgSize = Number(maxSvgSize);
-    if (
-      !Number.isFinite(parsedSvgSize) ||
-      parsedSvgSize < limits.minSvgSizeMb ||
-      parsedSvgSize > limits.maxSvgSizeMb
-    ) {
-      toggleNotification({
-        type: 'danger',
-        message: `Maximum SVG size must be between ${limits.minSvgSizeMb} and ${limits.maxSvgSizeMb} MB.`,
-      });
-      return;
-    }
-    if (typePolicy && allowedExtensions.length === 0) {
-      toggleNotification({
-        type: 'danger',
-        message: 'Select at least one allowed file type, or turn the allow-list off.',
-      });
-      return;
-    }
     setSaving(true);
     try {
       const saved = await putSettings({
@@ -156,13 +96,6 @@ const UploadOptimizationPanel = () => {
         jpegQuality,
         pngCompressionLevel,
         webpConversionEnabled: defaultChoice !== 'original',
-        pdfValidationEnabled: pdfValidation,
-        maxSvgSizeMb: parsedSvgSize,
-        blockPdfActiveContent: blockActiveContent,
-        fileTypePolicyEnabled: typePolicy,
-        allowedFileExtensions: allowedExtensions,
-        blockMultipleExtensions: blockMultiExt,
-        randomizeStoredFilenames: randomizeNames,
       });
       setGlobalSettings({
         defaultChoice: saved.defaultChoice,
@@ -171,8 +104,6 @@ const UploadOptimizationPanel = () => {
         jpegQuality: saved.jpegQuality,
         pngCompressionLevel: saved.pngCompressionLevel,
       });
-      setMaxSvgSize(String(saved.maxSvgSizeMb));
-      setAllowedExtensions(saved.allowedFileExtensions ?? []);
       toggleNotification({
         type: 'success',
         message: 'Settings saved.',
@@ -278,158 +209,6 @@ const UploadOptimizationPanel = () => {
             </Field.Root>
           </Grid.Item>
         </Grid.Root>
-
-        <Divider />
-
-        <Typography variant="delta" tag="h2">
-          Upload security
-        </Typography>
-
-        <Flex direction="column" alignItems="stretch" gap={3}>
-          <Checkbox
-            checked={pdfValidation}
-            onCheckedChange={(v: boolean | 'indeterminate') => setPdfValidation(v === true)}
-            disabled={loading || saving}
-          >
-            Validate PDF magic bytes
-          </Checkbox>
-
-          <Checkbox
-            checked={blockActiveContent}
-            onCheckedChange={(v: boolean | 'indeterminate') => setBlockActiveContent(v === true)}
-            disabled={loading || saving || !pdfValidation}
-          >
-            Reject PDFs with JavaScript or launch actions
-          </Checkbox>
-
-          <Box style={{ maxWidth: 220 }}>
-            <Field.Root name="maxSvgSizeMb">
-              <Field.Label>Max SVG size (MB)</Field.Label>
-              <Field.Input
-                type="number"
-                min={limits.minSvgSizeMb}
-                max={limits.maxSvgSizeMb}
-                step={1}
-                value={maxSvgSize}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxSvgSize(e.target.value)}
-                disabled={loading || saving}
-              />
-            </Field.Root>
-          </Box>
-        </Flex>
-
-        <Divider />
-
-        <Box>
-          <Flex justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
-            <Checkbox
-              checked={typePolicy}
-              onCheckedChange={(v: boolean | 'indeterminate') => setTypePolicy(v === true)}
-              disabled={loading || saving}
-            >
-              <Typography variant="omega" fontWeight="bold">
-                Allowed file types ({allowedExtensions.length})
-              </Typography>
-            </Checkbox>
-
-            <Flex gap={2}>
-              <Button
-                variant="tertiary"
-                size="S"
-                onClick={() => setShowAdvancedExtensions((v) => !v)}
-                disabled={loading || saving || !typePolicy}
-              >
-                {showAdvancedExtensions ? 'Hide extensions' : 'Edit extensions'}
-              </Button>
-              <Button
-                variant="tertiary"
-                size="S"
-                onClick={() => setAllowedExtensions([...limits.defaultFileExtensions].sort())}
-                disabled={
-                  loading || saving || !typePolicy || limits.defaultFileExtensions.length === 0
-                }
-              >
-                Reset
-              </Button>
-            </Flex>
-          </Flex>
-
-          <Box paddingTop={3}>
-            <Grid.Root gap={4}>
-              {limits.supportedFileExtensionGroups.map((group) => {
-                const selectedCount = group.extensions.filter((e) =>
-                  allowedExtensions.includes(e)
-                ).length;
-                const allOn =
-                  selectedCount === group.extensions.length && group.extensions.length > 0;
-                return (
-                  <Grid.Item
-                    key={group.group}
-                    col={3}
-                    m={6}
-                    s={6}
-                    xs={12}
-                    direction="column"
-                    alignItems="stretch"
-                  >
-                    <Box>
-                      <Checkbox
-                        checked={allOn}
-                        onCheckedChange={(v: boolean | 'indeterminate') =>
-                          toggleGroup(group.extensions, v === true)
-                        }
-                        disabled={loading || saving || !typePolicy}
-                      >
-                        <Typography variant="omega" fontWeight="bold">
-                          {group.label} ({selectedCount}/{group.extensions.length})
-                        </Typography>
-                      </Checkbox>
-                      {showAdvancedExtensions && (
-                        <Box paddingTop={2} paddingLeft={5}>
-                          <Flex wrap="wrap" gap={3}>
-                            {group.extensions.map((ext) => (
-                              <Box key={ext} style={{ minWidth: 72 }}>
-                                <Checkbox
-                                  checked={allowedExtensions.includes(ext)}
-                                  onCheckedChange={(v: boolean | 'indeterminate') =>
-                                    toggleExtension(ext, v === true)
-                                  }
-                                  disabled={loading || saving || !typePolicy}
-                                >
-                                  .{ext}
-                                </Checkbox>
-                              </Box>
-                            ))}
-                          </Flex>
-                        </Box>
-                      )}
-                    </Box>
-                  </Grid.Item>
-                );
-              })}
-            </Grid.Root>
-          </Box>
-
-          <Box paddingTop={3}>
-            <Checkbox
-              checked={blockMultiExt}
-              onCheckedChange={(v: boolean | 'indeterminate') => setBlockMultiExt(v === true)}
-              disabled={loading || saving || !typePolicy}
-            >
-              Reject double extensions (e.g. file.php.jpg)
-            </Checkbox>
-          </Box>
-        </Box>
-
-        <Box>
-          <Checkbox
-            checked={randomizeNames}
-            onCheckedChange={(v: boolean | 'indeterminate') => setRandomizeNames(v === true)}
-            disabled={loading || saving}
-          >
-            Rename uploaded files to random names
-          </Checkbox>
-        </Box>
 
         <Flex gap={2}>
           <Button onClick={() => void save()} loading={saving} disabled={loading}>

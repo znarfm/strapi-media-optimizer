@@ -31,18 +31,22 @@ const markBatchApproved = (files: File[]) => {
 };
 
 const getAuthToken = (): string | null => {
-  const fromStorage = localStorage.getItem('jwtToken');
-  if (fromStorage) {
-    try {
-      return JSON.parse(fromStorage) as string;
-    } catch {
-      return null;
+  for (const storage of [localStorage, sessionStorage]) {
+    const fromStorage = storage.getItem('jwtToken');
+    if (fromStorage) {
+      try {
+        return JSON.parse(fromStorage) as string;
+      } catch {
+        return fromStorage;
+      }
     }
   }
 
   const match = document.cookie.match(/(?:^|;\s*)jwtToken=([^;]+)/);
   return match?.[1] ? decodeURIComponent(match[1]) : null;
 };
+
+let globalSettingsLoaded = false;
 
 export const loadGlobalSettings = async () => {
   try {
@@ -87,6 +91,7 @@ export const loadGlobalSettings = async () => {
       jpegQuality: data.jpegQuality ?? 80,
       pngCompressionLevel: data.pngCompressionLevel ?? 9,
     });
+    globalSettingsLoaded = true;
   } catch {
     // Keep fallback defaults.
   }
@@ -112,7 +117,7 @@ const isUploadPendingModal = (root: Element) => {
     return true;
   }
 
-  const hasImageAsset = /\.(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)/i.test(text);
+  const hasImageAsset = /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)/i.test(text);
   const hasEditButton = [...root.querySelectorAll('button')].some((btn) =>
     isActionButtonLabel(btn, ['edit'])
   );
@@ -135,8 +140,8 @@ const isLegacyAddAssetsDialog = (element: Element | null) => {
 const isLikelyImageCard = (card: Element) => {
   const text = card.textContent?.toLowerCase() ?? '';
   return (
-    /\.(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)/.test(text) ||
-    /\b(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)\b/.test(text) ||
+    /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)/.test(text) ||
+    /\b(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)\b/.test(text) ||
     text.includes('image')
   );
 };
@@ -184,14 +189,14 @@ const extractAssetName = (card: Element) => {
   const titleEl = card.querySelector('h2, [class*="CardTitle"]');
   const titleText = titleEl?.textContent?.trim() ?? '';
 
-  if (titleText && /\.(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)/i.test(titleText)) {
+  if (titleText && /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)/i.test(titleText)) {
     return (
-      titleText.match(/[\w.-]+\.(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)/i)?.[0] ?? titleText
+      titleText.match(/[\w.-]+\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)/i)?.[0] ?? titleText
     );
   }
 
   const cardText = card.textContent ?? '';
-  const dottedMatch = cardText.match(/[\w.-]+\.(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)/i);
+  const dottedMatch = cardText.match(/[\w.-]+\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)/i);
   if (dottedMatch) {
     return dottedMatch[0];
   }
@@ -210,7 +215,6 @@ const extractAssetName = (card: Element) => {
       bmp: 'bmp',
       tif: 'tif',
       tiff: 'tiff',
-      avif: 'avif',
       heic: 'heic',
       heif: 'heif',
     };
@@ -479,12 +483,20 @@ const attachV2UploadInterceptors = () => {
         return;
       }
 
+      if (!isInsideMediaLibraryOrInput(target)) {
+        return;
+      }
+
       if (!files.some(isOptimizableImageFile)) {
         return;
       }
 
       event.stopImmediatePropagation();
       event.preventDefault();
+
+      if (!globalSettingsLoaded) {
+        void loadGlobalSettings();
+      }
 
       if (document.body) {
         ensureBridgeMountedOn(document.body, false);

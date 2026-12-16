@@ -7,7 +7,6 @@ import {
 } from '../src/middlewares/upload-preferences';
 import { isImageFile, optimizeRasterUpload } from '../src/middlewares/upload-transform-helpers';
 import type { PluginSettings } from '../src/services/settings';
-import { DEFAULT_ALLOWED_EXTENSIONS } from '../src/middlewares/file-type-policy';
 import * as fx from './fixtures';
 
 const files = fx.createFileFactory();
@@ -20,13 +19,6 @@ const baseSettings: PluginSettings = {
   jpegQuality: 80,
   pngCompressionLevel: 9,
   webpConversionEnabled: true,
-  pdfValidationEnabled: true,
-  maxSvgSizeMb: 5,
-  blockPdfActiveContent: true,
-  fileTypePolicyEnabled: true,
-  allowedFileExtensions: [...DEFAULT_ALLOWED_EXTENSIONS],
-  blockMultipleExtensions: true,
-  randomizeStoredFilenames: false,
 };
 
 describe('extractFilePreference', () => {
