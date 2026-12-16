@@ -1,6 +1,9 @@
-<img src="assets/logo.svg" width="72" height="72" alt="Media Optimizer icon" />
-
-# Media Optimizer
+<div align="center">
+  <img src="assets/logo.svg" width="72" height="72" alt="Media Optimizer icon" />
+  <h2>
+    Strapi Media Optimizer
+  </h2>
+</div>
 
 Strapi 5 plugin for automatic media optimization, bulk conversion, and storage migration.
 
@@ -9,6 +12,8 @@ Media Optimizer converts uploaded raster images to WebP (or compresses them in t
 New to WebP? See Strapi's [Developer's Guide to WebP](https://strapi.io/blog/developer-guide-webp).
 
 Built on top of [strapi-plugin-media-webp-convertor](https://github.com/giri943/strapi-plugin-media-webp-convertor) with per-upload controls ported from [strapi-plugin-image-optimizer](https://github.com/frkntmbs/strapi-plugin-image-optimizer).
+
+https://github.com/user-attachments/assets/4ae60607-a063-413f-b171-1dfc3a45eaef
 
 ## Features
 
