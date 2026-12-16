@@ -298,6 +298,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       const { results: batch } = await strapi.db.query(FILE_MODEL_UID).findPage({
         page,
         pageSize,
+        orderBy: { id: 'asc' },
       });
       if (!batch.length) break;
 

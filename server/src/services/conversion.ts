@@ -121,9 +121,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
         size: number;
         ext: string;
         hash: string;
+        path?: string | null;
         formats?: Record<string, any> | null;
       }> = await db().findMany({
-        select: ['id', 'name', 'url', 'mime', 'size', 'ext', 'hash', 'formats'],
+        select: ['id', 'name', 'url', 'mime', 'size', 'ext', 'hash', 'path', 'formats'],
         where: { id: { $in: fileIds } },
       });
 
@@ -150,6 +151,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             ext: '.webp',
             mime: 'image/webp',
             size: newSizeKB,
+            path: record.path ?? undefined,
             buffer: webpBuf,
           };
           await provider.upload(newMainFile);
@@ -157,6 +159,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
 
           // Convert format variants (thumbnail, small, medium, large, etc.)
           const newFormats: Record<string, any> = {};
+          const oldFormatsToDelete: any[] = [];
           if (record.formats && typeof record.formats === 'object') {
             for (const [fmtKey, fmtVal] of Object.entries(record.formats)) {
               if (!fmtVal || typeof fmtVal !== 'object') {
@@ -173,6 +176,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
                   ext: '.webp',
                   mime: 'image/webp',
                   size: Math.round((fmtWebp.length / 1024) * 100) / 100,
+                  path: fmt.path ?? undefined,
                   buffer: fmtWebp,
                 };
                 await provider.upload(newFmtFile);
@@ -185,10 +189,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
                   url: newFmtFile.url,
                   path: newFmtFile.path ?? null,
                 };
-                // Delete old format file after new one is live
-                try {
-                  await provider.delete(fmt);
-                } catch {}
+                oldFormatsToDelete.push(fmt);
               } catch {
                 // If a format variant fails, keep the old entry — don't abort the whole file
                 newFormats[fmtKey] = fmt;
@@ -196,7 +197,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             }
           }
 
-          // Update DB before deleting old file (so the record always points at a valid file)
+          // Update DB before deleting old files (so the record always points at valid files)
           await strapi.db.query(FILE_MODEL_UID).update({
             where: { id: record.id },
             data: {
@@ -209,13 +210,19 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             },
           });
 
-          // Delete old main file after DB is updated
+          // Delete old main and format files only after DB is updated
+          for (const oldFmt of oldFormatsToDelete) {
+            try {
+              await provider.delete(oldFmt);
+            } catch {}
+          }
           try {
             await provider.delete({
               url: record.url,
               hash: record.hash,
               ext: record.ext,
               name: record.name,
+              path: record.path ?? undefined,
             });
           } catch {}
 

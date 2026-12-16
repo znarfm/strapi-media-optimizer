@@ -45,7 +45,9 @@ function s3Client(region: string, accessKeyId: string, secretAccessKey: string):
 }
 
 function buildS3Key(filename: string, keyPrefix: string, folderReadable: string): string {
-  const parts = [keyPrefix, folderReadable, filename].filter(Boolean);
+  const cleanPrefix = keyPrefix.replace(/^\/+|\/+$/g, '');
+  const cleanFolder = folderReadable.replace(/^\/+|\/+$/g, '');
+  const parts = [cleanPrefix, cleanFolder, filename].filter(Boolean);
   return parts.join('/');
 }
 
@@ -150,13 +152,15 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     } = config;
 
     const client = s3Client(region, accessKeyId, secretAccessKey);
-    const publicDir = path.join(process.cwd(), 'public');
+    const dirs = (strapi as any).dirs as { static?: { public?: string } } | undefined;
+    const publicDir = dirs?.static?.public ?? path.join(process.cwd(), 'public');
 
     const folderMap = preserveFolders ? await buildFolderMap(strapi) : new Map<string, string>();
 
     const files = (await strapi.db.query(FILE_MODEL_UID).findMany({
       where: { url: { $startsWith: LOCAL_URL_PREFIX } },
       select: ['id', 'url', 'mime', 'formats', 'folderPath'],
+      orderBy: { id: 'asc' },
       limit: batchSize,
       offset,
     })) as {
