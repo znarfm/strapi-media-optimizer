@@ -31,8 +31,9 @@ type ExtensionRule = {
   group: FileGroup;
   /**
    * Mime types `file-type` may legitimately report for this format. Verified against
-   * `file-type@16.5.4`'s own tables rather than guessed — `.wav` reports `audio/vnd.wave`,
-   * not `audio/wav`, and getting that wrong would refuse every valid upload.
+   * `file-type@22`'s detectors — `.wav` reports `audio/wav`, `.flac` reports `audio/flac`,
+   * and Opus in Ogg reports `audio/ogg; codecs=opus`. Legacy aliases are kept so the rules
+   * stay compatible with other detector versions a host may resolve.
    */
   detectedMimes: string[];
   /**
@@ -128,12 +129,21 @@ export const EXTENSION_RULES: Record<string, ExtensionRule> = {
 
   // ---- Audio --------------------------------------------------------------
   mp3: { group: 'audio', detectedMimes: ['audio/mpeg'] },
-  wav: { group: 'audio', detectedMimes: ['audio/vnd.wave'] },
-  ogg: { group: 'audio', detectedMimes: ['audio/ogg', 'audio/opus', 'video/ogg'] },
-  oga: { group: 'audio', detectedMimes: ['audio/ogg', 'audio/opus'] },
+  wav: { group: 'audio', detectedMimes: ['audio/wav', 'audio/vnd.wave'] },
+  ogg: {
+    group: 'audio',
+    detectedMimes: [
+      'audio/ogg',
+      'audio/ogg; codecs=opus',
+      'audio/opus',
+      'application/ogg',
+      'video/ogg',
+    ],
+  },
+  oga: { group: 'audio', detectedMimes: ['audio/ogg', 'audio/ogg; codecs=opus', 'audio/opus'] },
   m4a: { group: 'audio', detectedMimes: ['audio/x-m4a', 'audio/mp4'] },
   aac: { group: 'audio', detectedMimes: ['audio/aac'] },
-  flac: { group: 'audio', detectedMimes: ['audio/x-flac'] },
+  flac: { group: 'audio', detectedMimes: ['audio/flac', 'audio/x-flac'] },
 };
 
 /** Everything with an entry above, i.e. every extension that may be switched on. */

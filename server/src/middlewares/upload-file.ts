@@ -15,6 +15,8 @@ export interface UploadFile {
   size: number;
   /** Present only when the host is configured to buffer uploads in memory. */
   buffer?: Buffer;
+  /** Set by Strapi's upload security middleware before the upload service runs. */
+  detectedMimeType?: string;
 }
 
 /** Enough for `file-type` to identify every format this plugin cares about. */

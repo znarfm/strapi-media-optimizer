@@ -1,8 +1,49 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { assertSafeRemoteUrl, downloadRemoteBuffer } from '../src/services/conversion';
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
+import * as https from 'node:https';
+import {
+  assertSafeRemoteUrl,
+  downloadRemoteBuffer,
+  resolveSafeRemoteUrl,
+} from '../src/services/conversion';
+
+vi.mock('node:https', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:https')>();
+  return { ...actual, request: vi.fn<typeof actual.request>() };
+});
+
+type FakeResponse = {
+  status: number;
+  body?: string;
+  headers?: Record<string, string>;
+};
+
+function stubHttpsResponses(...responses: FakeResponse[]) {
+  const queue = [...responses];
+  const requestMock = vi.mocked(https.request);
+  requestMock.mockImplementation(((options: unknown, callback: (res: any) => void) => {
+    const req = new EventEmitter() as any;
+    req.end = () => {
+      const next = queue.shift();
+      if (!next) throw new Error('unexpected HTTPS request');
+      const stream = Readable.from(next.body ? [Buffer.from(next.body)] : []) as any;
+      stream.statusCode = next.status;
+      stream.headers = next.headers ?? {};
+      void options;
+      queueMicrotask(() => callback(stream));
+    };
+    req.destroy = vi.fn<() => void>();
+    return req;
+  }) as any);
+  return requestMock;
+}
 
 describe('conversion remote URL safety', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it.each([
     'http://localhost/file.png',
@@ -10,6 +51,12 @@ describe('conversion remote URL safety', () => {
     'http://10.0.0.1/file.png',
     'http://169.254.169.254/latest/meta-data/',
     'http://[::1]/file.png',
+    'http://[::ffff:127.0.0.1]/file.png',
+    'http://[::ffff:7f00:1]/file.png',
+    'http://[0:0:0:0:0:ffff:7f00:1]/file.png',
+    'http://[::127.0.0.1]/file.png',
+    'http://[64:ff9b::127.0.0.1]/file.png',
+    'http://[fe80::1]/file.png',
     'http://user:pass@example.com/file.png',
     'file:///etc/passwd',
   ])('rejects unsafe URL %s', async (url) => {
@@ -23,27 +70,35 @@ describe('conversion remote URL safety', () => {
     expect(url.hostname).toBe('8.8.8.8');
   });
 
+  it('resolves the validated address for pinning', async () => {
+    const target = await resolveSafeRemoteUrl('https://8.8.8.8/image.png');
+    expect(target.address).toBe('8.8.8.8');
+    expect(target.family).toBe(4);
+  });
+
+  it('pins the validated address in the connection lookup', async () => {
+    const requestMock = stubHttpsResponses({ status: 200, body: 'ok' });
+    await downloadRemoteBuffer('https://8.8.8.8/image.png', 100);
+    const options = requestMock.mock.calls[0]?.[0] as unknown as {
+      lookup: (host: string, opts: unknown, cb: (...args: unknown[]) => void) => void;
+    };
+    const callback = vi.fn<(...args: unknown[]) => void>();
+    options.lookup('rebind.example', {}, callback);
+    expect(callback).toHaveBeenCalledWith(null, '8.8.8.8', 4);
+  });
+
   it('rejects responses over the maximum size', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('x'.repeat(1024), { status: 200 }))
-    );
+    stubHttpsResponses({ status: 200, body: 'x'.repeat(1024) });
     await expect(downloadRemoteBuffer('https://8.8.8.8/image.png', 100)).rejects.toThrow(
       /maximum allowed size/i
     );
   });
 
   it('rejects redirects to private addresses', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(null, {
-            status: 302,
-            headers: { location: 'http://127.0.0.1/secret' },
-          })
-      )
-    );
+    stubHttpsResponses({
+      status: 302,
+      headers: { location: 'http://127.0.0.1/secret' },
+    });
     await expect(downloadRemoteBuffer('https://8.8.8.8/image.png', 100)).rejects.toThrow(
       /private or internal/i
     );

@@ -274,6 +274,7 @@ describe('optimizeRasterUpload', () => {
       .toBuffer();
 
     const file = files.make('sample.png', 'image/png', pngBuf);
+    file.detectedMimeType = 'image/png';
     await optimizeRasterUpload(fakeStrapi, file, 'webp', {
       mode: 'webp',
       webpQuality: 80,
@@ -284,6 +285,7 @@ describe('optimizeRasterUpload', () => {
     });
 
     expect(file.mimetype).toBe('image/webp');
+    expect(file.detectedMimeType).toBe('image/webp');
     expect(file.originalFilename).toBe('sample.webp');
     const meta = await sharp(file.filepath).metadata();
     expect(meta.format).toBe('webp');

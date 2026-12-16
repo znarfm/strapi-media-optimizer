@@ -119,6 +119,36 @@ export const svg = {
   notAnSvg: Buffer.from('<?xml version="1.0"?><rows><r>1</r></rows>'),
 };
 
+/** Minimal PCM WAV header: RIFF/WAVE/fmt /data. */
+export const WAV = (() => {
+  const buf = Buffer.alloc(64);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(56, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(8000, 24);
+  buf.writeUInt32LE(16000, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(20, 40);
+  return buf;
+})();
+
+/** Minimal native FLAC stream marker. */
+export const FLAC = Buffer.concat([Buffer.from('fLaC'), Buffer.alloc(32)]);
+
+/** Ogg container whose first page identifies an OpusHead stream. */
+export const OGG_OPUS = (() => {
+  const buf = Buffer.alloc(64);
+  buf.write('OggS', 0);
+  buf.write('OpusHead', 32, 'latin1');
+  return buf;
+})();
+
 export const CSV = Buffer.from('name,qty\nwidget,3\n');
 export const PDF_CLEAN = Buffer.from(
   '%PDF-1.7\n1 0 obj\n<< /Type /Page >>\nendobj\ntrailer\n%%EOF\n'

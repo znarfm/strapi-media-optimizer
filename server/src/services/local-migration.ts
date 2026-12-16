@@ -81,6 +81,8 @@ export type LocalMigrationConfig = {
   keyPrefix: string;
   preserveFolders: boolean;
   deleteLocal: boolean;
+  /** Strapi upload provider name records must carry once they live in S3 (e.g. "aws-s3"). */
+  provider: string;
 };
 
 export default ({ strapi }: { strapi: Core.Strapi }) => ({
@@ -149,6 +151,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       keyPrefix,
       preserveFolders,
       deleteLocal,
+      provider,
     } = config;
 
     const client = s3Client(region, accessKeyId, secretAccessKey);
@@ -244,6 +247,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
           where: { id: file.id },
           data: {
             url: newMainUrl,
+            provider,
             ...(Object.keys(newFormats).length > 0 ? { formats: newFormats } : {}),
           },
         });
