@@ -1,5 +1,6 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "packageManager": "pnpm@12.29.0",
   "keywords": [
     "strapi",
     "strapi-plugin",
@@ -114,10 +115,10 @@
   "author": "Meinard Francisco",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/znarfm/media-optimizer.git"
+    "url": "git+https://github.com/znarfm/strapi-media-optimizer.git"
   },
-  "homepage": "https://github.com/znarfm/media-optimizer#readme",
+  "homepage": "https://github.com/znarfm/strapi-media-optimizer#readme",
   "bugs": {
-    "url": "https://github.com/znarfm/media-optimizer/issues"
+    "url": "https://github.com/znarfm/strapi-media-optimizer/issues"
   }
 }

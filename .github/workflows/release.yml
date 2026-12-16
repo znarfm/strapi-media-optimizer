@@ -6,23 +6,30 @@ on:
       - 'v*.*.*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
-          cache: pnpm
+          node-version: 24
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
 
       - name: Verify tag matches package.json version
         run: |
@@ -54,24 +61,30 @@ jobs:
       - name: Build plugin
         run: pnpm build
 
+      - name: Stage npm release
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            npm stage publish --access public --provenance --tag next
+          else
+            npm stage publish --access public --provenance
+          fi
+
       - name: Pack tarball and checksum
         id: pack
         run: |
           TARBALL="$(npm pack --silent | tail -n 1)"
           sha256sum "$TARBALL" > "${TARBALL}.sha256"
-          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub Release
+      - name: Create draft GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          PRERELEASE_FLAG=""
+          ARGS=(--draft --title "$GITHUB_REF_NAME" --generate-notes)
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            PRERELEASE_FLAG="--prerelease"
+            ARGS+=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" \
             "${{ steps.pack.outputs.tarball }}" \
             "${{ steps.pack.outputs.tarball }}.sha256" \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes \
-            $PRERELEASE_FLAG
+            "${ARGS[@]}"
