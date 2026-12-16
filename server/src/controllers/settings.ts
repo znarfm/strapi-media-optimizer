@@ -37,7 +37,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async update(ctx: any) {
-    const body = ctx.request.body as {
+    const body = (ctx.request.body ?? {}) as {
       defaultChoice?: OptimizationChoice;
       defaultMode?: OptimizationMode;
       webpQuality?: number;

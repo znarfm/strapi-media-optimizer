@@ -33,7 +33,7 @@ function s3ContextFromBody(body: S3Body) {
 
 export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async preview(ctx: any) {
-    const { oldUrlPrefix, newUrlPrefix } = ctx.request.body as {
+    const { oldUrlPrefix, newUrlPrefix } = (ctx.request.body ?? {}) as {
       oldUrlPrefix?: string;
       newUrlPrefix?: string;
     };
@@ -61,7 +61,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async replaceUrls(ctx: any) {
-    const { oldUrlPrefix, newUrlPrefix } = ctx.request.body as {
+    const { oldUrlPrefix, newUrlPrefix } = (ctx.request.body ?? {}) as {
       oldUrlPrefix?: string;
       newUrlPrefix?: string;
     };
@@ -89,7 +89,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async s3TestConnection(ctx: any) {
-    const body = ctx.request.body as S3Body;
+    const body = (ctx.request.body ?? {}) as S3Body;
     const ctxS3 = s3ContextFromBody(body);
     if (
       !ctxS3.region?.trim() ||
@@ -119,7 +119,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async s3CopyBatch(ctx: any) {
-    const body = ctx.request.body as S3Body;
+    const body = (ctx.request.body ?? {}) as S3Body;
     const ctxS3 = s3ContextFromBody(body);
     if (
       !ctxS3.region?.trim() ||
@@ -154,7 +154,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async s3DeleteBatch(ctx: any) {
-    const body = ctx.request.body as {
+    const body = (ctx.request.body ?? {}) as {
       region?: string;
       bucket?: string;
       prefix?: string;

@@ -233,6 +233,8 @@ const cleanupStagedFiles = () => {
   draftPreference = null;
 };
 
+let confirmedUploadUntil = 0;
+
 export const confirmStagedUpload = () => {
   stagedFiles.forEach((entry) => {
     const preference = getAssetPreference(entry.assetId);
@@ -242,6 +244,7 @@ export const confirmStagedUpload = () => {
     );
   });
 
+  confirmedUploadUntil = Date.now() + 30_000;
   const confirm = stagedConfirmCallback;
   stagedConfirmCallback = null;
   stagedCancelCallback = null;
@@ -254,6 +257,7 @@ export const cancelStagedUpload = () => {
   const cancel = stagedCancelCallback;
   stagedConfirmCallback = null;
   stagedCancelCallback = null;
+  confirmedUploadUntil = 0;
   assetPreferencesByFileKey.clear();
   cleanupStagedFiles();
   notify();
@@ -367,7 +371,9 @@ export const clearUploadSession = () => {
   }
 
   assetPreferencesById.clear();
-  assetPreferencesByFileKey.clear();
+  if (Date.now() >= confirmedUploadUntil) {
+    assetPreferencesByFileKey.clear();
+  }
   assetNamesById.clear();
   assetDimensionsById.clear();
   cards = [];
@@ -530,6 +536,10 @@ const transformUploadFormData = (sourceFormData: FormData): FormData => {
       fileInfos.push(value);
     }
   });
+
+  if (files.length === 0) {
+    return sourceFormData;
+  }
 
   const preferencesPayload: Array<{
     assetId?: string;

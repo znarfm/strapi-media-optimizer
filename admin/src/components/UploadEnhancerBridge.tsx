@@ -71,7 +71,14 @@ const StagedCardControls = ({ entry }: { entry: StagedUploadFile }) => {
     entry.width && entry.height && entry.height > 0 ? entry.width / entry.height : null;
 
   const handleWidthChange = (nextWidth: number | undefined) => {
-    const w = Math.max(1, nextWidth || 1);
+    if (nextWidth === undefined || Number.isNaN(nextWidth) || nextWidth <= 0) {
+      updateAssetCustomDirect(
+        entry.assetId,
+        aspectRatio ? { maxWidth: 0, maxHeight: 0 } : { maxWidth: 0 }
+      );
+      return;
+    }
+    const w = Math.max(1, nextWidth);
     if (!aspectRatio) {
       updateAssetCustomDirect(entry.assetId, { maxWidth: w });
       return;
@@ -83,7 +90,14 @@ const StagedCardControls = ({ entry }: { entry: StagedUploadFile }) => {
   };
 
   const handleHeightChange = (nextHeight: number | undefined) => {
-    const h = Math.max(1, nextHeight || 1);
+    if (nextHeight === undefined || Number.isNaN(nextHeight) || nextHeight <= 0) {
+      updateAssetCustomDirect(
+        entry.assetId,
+        aspectRatio ? { maxWidth: 0, maxHeight: 0 } : { maxHeight: 0 }
+      );
+      return;
+    }
+    const h = Math.max(1, nextHeight);
     if (!aspectRatio) {
       updateAssetCustomDirect(entry.assetId, { maxHeight: h });
       return;

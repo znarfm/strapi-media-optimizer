@@ -282,6 +282,7 @@ async function runPreviewUrlReplace(strapi: Core.Strapi, oldPrefix: string, newP
   for (;;) {
     const { results: batch } = await strapi.db.query(FILE_MODEL_UID).findPage({
       select: ['id', 'url', 'formats'],
+      orderBy: { id: 'asc' },
       page,
       pageSize,
     });
@@ -381,8 +382,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     sourceObjectCountTruncated?: boolean;
   }> {
     const steps: string[] = [];
+    let listClient: S3Client | undefined;
+    let copyClient: S3Client | undefined;
     try {
-      const { listClient, copyClient } = buildS3Clients(input);
+      ({ listClient, copyClient } = buildS3Clients(input));
 
       const normSrcPrefix = normalizePrefix(input.sourcePrefix || '');
       const normDestPrefix = normalizePrefix(input.destPrefix || '');
@@ -493,6 +496,11 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       const msg = e instanceof Error ? e.message : 'S3 connection test failed';
       const context = steps.length > 0 ? ` Passed: ${steps.join('; ')}.` : '';
       return { ok: false, message: `${msg}${context}` };
+    } finally {
+      listClient?.destroy();
+      if (copyClient && copyClient !== listClient) {
+        copyClient.destroy();
+      }
     }
   },
 
@@ -502,80 +510,88 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       ? Math.min(500, Math.max(1, Math.trunc(rawMaxKeys)))
       : 100;
     const { listClient, copyClient, separateDestCreds } = buildS3Clients(input);
-    const normSrcPrefix = normalizePrefix(input.sourcePrefix || '');
-    const normDestPrefix = normalizePrefix(input.destPrefix || '');
-    const sameBucket = input.sourceBucket === input.destBucket;
-    if (sameBucket && normDestPrefix === normSrcPrefix) {
-      throw new Error(
-        'Source and destination prefixes must differ when copying within the same bucket.'
-      );
-    }
-    const skipDestinationKeys =
-      sameBucket && normDestPrefix !== '' && normDestPrefix.startsWith(normSrcPrefix);
-
-    const list = await listClient.send(
-      new ListObjectsV2Command({
-        Bucket: input.sourceBucket,
-        Prefix: normSrcPrefix,
-        ContinuationToken: input.continuationToken,
-        MaxKeys: maxKeys,
-      })
-    );
-
-    const contents = list.Contents ?? [];
-    const copied: string[] = [];
-    const maxObjectBytes = resolveUploadLimit(strapi).bytes;
-
-    for (const obj of contents) {
-      if (!obj.Key) continue;
-      if (skipDestinationKeys && obj.Key.startsWith(normDestPrefix)) continue;
-      const rel = relativeKeyFromSource(obj.Key, normSrcPrefix);
-      const destKey = joinDestObjectKey(normDestPrefix, rel);
-
-      if (separateDestCreds) {
-        // Cross-account: download with source creds, upload with dest creds (buffer for SDK signing)
-        if (typeof obj.Size === 'number' && obj.Size > maxObjectBytes) {
-          throw new Error(`S3 object "${obj.Key}" exceeds the maximum allowed size.`);
-        }
-        const getResp = await listClient.send(
-          new GetObjectCommand({ Bucket: input.sourceBucket, Key: obj.Key })
-        );
-        const buf = await s3GetObjectBodyToBuffer(
-          getResp.Body,
-          maxObjectBytes,
-          typeof getResp.ContentLength === 'number' ? getResp.ContentLength : undefined
-        );
-        await copyClient.send(
-          new PutObjectCommand({
-            Bucket: input.destBucket,
-            Key: destKey,
-            Body: buf,
-            ContentType: getResp.ContentType,
-            ContentLength: buf.length,
-          })
-        );
-      } else {
-        // Same identity: efficient server-side copy
-        await copyClient.send(
-          new CopyObjectCommand({
-            Bucket: input.destBucket,
-            Key: destKey,
-            CopySource: encodeS3CopySource(input.sourceBucket, obj.Key),
-          })
+    try {
+      const normSrcPrefix = normalizePrefix(input.sourcePrefix || '');
+      const normDestPrefix = normalizePrefix(input.destPrefix || '');
+      const sameBucket = input.sourceBucket === input.destBucket;
+      if (sameBucket && normDestPrefix === normSrcPrefix) {
+        throw new Error(
+          'Source and destination prefixes must differ when copying within the same bucket.'
         );
       }
-      copied.push(obj.Key);
+      const skipDestinationKeys =
+        sameBucket && normDestPrefix !== '' && normDestPrefix.startsWith(normSrcPrefix);
+
+      const list = await listClient.send(
+        new ListObjectsV2Command({
+          Bucket: input.sourceBucket,
+          Prefix: normSrcPrefix,
+          ContinuationToken: input.continuationToken,
+          MaxKeys: maxKeys,
+        })
+      );
+
+      const contents = list.Contents ?? [];
+      const copied: string[] = [];
+      const maxObjectBytes = resolveUploadLimit(strapi).bytes;
+
+      for (const obj of contents) {
+        if (!obj.Key) continue;
+        if (skipDestinationKeys && obj.Key.startsWith(normDestPrefix)) continue;
+        const rel = relativeKeyFromSource(obj.Key, normSrcPrefix);
+        const destKey = joinDestObjectKey(normDestPrefix, rel);
+        if (!destKey) continue;
+
+        if (separateDestCreds) {
+          // Cross-account: download with source creds, upload with dest creds (buffer for SDK signing)
+          if (typeof obj.Size === 'number' && obj.Size > maxObjectBytes) {
+            throw new Error(`S3 object "${obj.Key}" exceeds the maximum allowed size.`);
+          }
+          const getResp = await listClient.send(
+            new GetObjectCommand({ Bucket: input.sourceBucket, Key: obj.Key })
+          );
+          const buf = await s3GetObjectBodyToBuffer(
+            getResp.Body,
+            maxObjectBytes,
+            typeof getResp.ContentLength === 'number' ? getResp.ContentLength : undefined
+          );
+          await copyClient.send(
+            new PutObjectCommand({
+              Bucket: input.destBucket,
+              Key: destKey,
+              Body: buf,
+              ContentType: getResp.ContentType,
+              ContentLength: buf.length,
+            })
+          );
+        } else {
+          // Same identity: efficient server-side copy
+          await copyClient.send(
+            new CopyObjectCommand({
+              Bucket: input.destBucket,
+              Key: destKey,
+              CopySource: encodeS3CopySource(input.sourceBucket, obj.Key),
+            })
+          );
+        }
+        copied.push(obj.Key);
+      }
+
+      const out: ListObjectsV2CommandOutput['NextContinuationToken'] = list.NextContinuationToken;
+      const done = !list.IsTruncated;
+
+      return {
+        copiedKeys: copied,
+        nextContinuationToken: out,
+        done,
+        listed: contents.length,
+      };
+    } finally {
+      listClient.destroy();
+      if (copyClient !== listClient) {
+        copyClient.destroy();
+      }
     }
-
-    const out: ListObjectsV2CommandOutput['NextContinuationToken'] = list.NextContinuationToken;
-    const done = !list.IsTruncated;
-
-    return {
-      copiedKeys: copied,
-      nextContinuationToken: out,
-      done,
-      listed: contents.length,
-    };
   },
 
   /**
@@ -601,41 +617,44 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       accessKeyId: input.accessKeyId.trim(),
       secretAccessKey: input.secretAccessKey.trim(),
     });
-
-    const list = await client.send(
-      new ListObjectsV2Command({
-        Bucket: input.bucket,
-        Prefix: normPrefix,
-        ContinuationToken: input.continuationToken,
-        MaxKeys: maxKeys,
-      })
-    );
-
-    const contents = list.Contents ?? [];
-    let deleted = 0;
-
-    if (contents.length > 0) {
-      const toDelete = contents.filter((o) => o.Key).map((o) => ({ Key: o.Key! }));
-      const delResult = await client.send(
-        new DeleteObjectsCommand({
+    try {
+      const list = await client.send(
+        new ListObjectsV2Command({
           Bucket: input.bucket,
-          Delete: { Objects: toDelete, Quiet: true },
+          Prefix: normPrefix,
+          ContinuationToken: input.continuationToken,
+          MaxKeys: maxKeys,
         })
       );
-      if (delResult.Errors?.length) {
-        const sample = delResult.Errors.slice(0, 3)
-          .map((e) => `${e.Key}: ${e.Message}`)
-          .join('; ');
-        throw new Error(`Batch delete partially failed. Errors: ${sample}`);
-      }
-      deleted = toDelete.length;
-    }
 
-    return {
-      deleted,
-      nextContinuationToken: list.IsTruncated ? list.NextContinuationToken : undefined,
-      done: !list.IsTruncated,
-      listed: contents.length,
-    };
+      const contents = list.Contents ?? [];
+      let deleted = 0;
+
+      if (contents.length > 0) {
+        const toDelete = contents.filter((o) => o.Key).map((o) => ({ Key: o.Key! }));
+        const delResult = await client.send(
+          new DeleteObjectsCommand({
+            Bucket: input.bucket,
+            Delete: { Objects: toDelete, Quiet: true },
+          })
+        );
+        if (delResult.Errors?.length) {
+          const sample = delResult.Errors.slice(0, 3)
+            .map((e) => `${e.Key}: ${e.Message}`)
+            .join('; ');
+          throw new Error(`Batch delete partially failed. Errors: ${sample}`);
+        }
+        deleted = toDelete.length;
+      }
+
+      return {
+        deleted,
+        nextContinuationToken: list.IsTruncated ? list.NextContinuationToken : undefined,
+        done: !list.IsTruncated,
+        listed: contents.length,
+      };
+    } finally {
+      client.destroy();
+    }
   },
 });

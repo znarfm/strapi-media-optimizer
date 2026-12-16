@@ -23,6 +23,7 @@ export default {
         id: `${PLUGIN_ID}.plugin.name`,
         defaultMessage: 'Media Optimizer',
       },
+      permissions: [{ action: `plugin::${PLUGIN_ID}.settings.read`, subject: null }],
       Component: async () => {
         const { App } = await import('./pages/App');
 

@@ -26,6 +26,11 @@ export const OptimizationResizeFields = ({
     sourceWidth && sourceHeight && sourceHeight > 0 ? sourceWidth / sourceHeight : null;
 
   const handleWidthChange = (rawValue: string) => {
+    if (rawValue.trim() === '') {
+      onChange(aspectRatio ? { maxWidth: 0, maxHeight: 0 } : { maxWidth: 0 });
+      return;
+    }
+
     const nextWidth = Math.max(1, Number(rawValue) || 1);
 
     if (!aspectRatio) {
@@ -40,6 +45,11 @@ export const OptimizationResizeFields = ({
   };
 
   const handleHeightChange = (rawValue: string) => {
+    if (rawValue.trim() === '') {
+      onChange(aspectRatio ? { maxWidth: 0, maxHeight: 0 } : { maxHeight: 0 });
+      return;
+    }
+
     const nextHeight = Math.max(1, Number(rawValue) || 1);
 
     if (!aspectRatio) {
@@ -66,7 +76,7 @@ export const OptimizationResizeFields = ({
           <TextInput
             type="number"
             min={1}
-            value={value.maxWidth}
+            value={value.maxWidth || ''}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleWidthChange(e.target.value)}
             disabled={disabled}
           />
@@ -84,7 +94,7 @@ export const OptimizationResizeFields = ({
           <TextInput
             type="number"
             min={1}
-            value={value.maxHeight}
+            value={value.maxHeight || ''}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
               handleHeightChange(e.target.value)
             }

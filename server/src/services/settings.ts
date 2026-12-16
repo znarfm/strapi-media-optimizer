@@ -43,9 +43,20 @@ export const SETTINGS_LIMITS = {
   optimizationModes: OPTIMIZATION_MODES,
 } as const;
 
+function parseFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
 function clampQuality(q: unknown, fallback = DEFAULTS.webpQuality): number {
-  const n = typeof q === 'number' ? q : Number(q);
-  if (Number.isNaN(n)) return fallback;
+  const n = parseFiniteNumber(q);
+  if (n === null) return fallback;
   return Math.min(
     SETTINGS_LIMITS.maxWebpQuality,
     Math.max(SETTINGS_LIMITS.minWebpQuality, Math.round(n))
@@ -53,8 +64,8 @@ function clampQuality(q: unknown, fallback = DEFAULTS.webpQuality): number {
 }
 
 function clampJpegQuality(q: unknown, fallback = DEFAULTS.jpegQuality): number {
-  const n = typeof q === 'number' ? q : Number(q);
-  if (Number.isNaN(n)) return fallback;
+  const n = parseFiniteNumber(q);
+  if (n === null) return fallback;
   return Math.min(
     SETTINGS_LIMITS.maxJpegQuality,
     Math.max(SETTINGS_LIMITS.minJpegQuality, Math.round(n))
@@ -62,8 +73,8 @@ function clampJpegQuality(q: unknown, fallback = DEFAULTS.jpegQuality): number {
 }
 
 function clampPngCompression(level: unknown, fallback = DEFAULTS.pngCompressionLevel): number {
-  const n = typeof level === 'number' ? level : Number(level);
-  if (Number.isNaN(n)) return fallback;
+  const n = parseFiniteNumber(level);
+  if (n === null) return fallback;
   return Math.min(
     SETTINGS_LIMITS.maxPngCompressionLevel,
     Math.max(SETTINGS_LIMITS.minPngCompressionLevel, Math.round(n))
@@ -163,7 +174,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             : current.defaultMode,
         webpQuality:
           partial.webpQuality !== undefined
-            ? clampQuality(partial.webpQuality)
+            ? clampQuality(partial.webpQuality, current.webpQuality)
             : current.webpQuality,
         jpegQuality:
           partial.jpegQuality !== undefined

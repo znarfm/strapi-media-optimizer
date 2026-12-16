@@ -456,10 +456,7 @@ const isInsideMediaLibraryOrInput = (target: Element | null) => {
   }
   return Boolean(
     target.closest('[role="dialog"]') ||
-    document.querySelector(
-      '[data-testid="assets-dropzone"], [data-testid="editor-file-drop-zone"]'
-    ) ||
-    target.tagName === 'INPUT'
+    document.querySelector('[data-testid="assets-dropzone"], [data-testid="editor-file-drop-zone"]')
   );
 };
 
@@ -492,27 +489,31 @@ const attachV2UploadInterceptors = () => {
       event.stopImmediatePropagation();
       event.preventDefault();
 
-      if (!globalSettingsLoaded) {
-        void loadGlobalSettings();
-      }
-
-      if (document.body) {
-        ensureBridgeMountedOn(document.body, false);
-      }
-
-      openStagedUploadModal(
-        files,
-        () => {
-          markBatchApproved(files);
-          const dt = new DataTransfer();
-          files.forEach((f) => dt.items.add(f));
-          target.files = dt.files;
-          target.dispatchEvent(new Event('change', { bubbles: true }));
-        },
-        () => {
-          target.value = '';
+      const openModal = () => {
+        if (document.body) {
+          ensureBridgeMountedOn(document.body, false);
         }
-      );
+
+        openStagedUploadModal(
+          files,
+          () => {
+            markBatchApproved(files);
+            const dt = new DataTransfer();
+            files.forEach((f) => dt.items.add(f));
+            target.files = dt.files;
+            target.dispatchEvent(new Event('change', { bubbles: true }));
+          },
+          () => {
+            target.value = '';
+          }
+        );
+      };
+
+      if (!globalSettingsLoaded) {
+        void loadGlobalSettings().finally(openModal);
+      } else {
+        openModal();
+      }
     },
     true
   );
@@ -542,29 +543,37 @@ const attachV2UploadInterceptors = () => {
       event.preventDefault();
       document.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
 
-      if (document.body) {
-        ensureBridgeMountedOn(document.body, false);
-      }
-
       const dropTarget = event.target;
-      openStagedUploadModal(
-        files,
-        () => {
-          markBatchApproved(files);
-          const dt = new DataTransfer();
-          files.forEach((f) => dt.items.add(f));
-          dropTarget?.dispatchEvent(
-            new DragEvent('drop', {
-              bubbles: true,
-              cancelable: true,
-              dataTransfer: dt,
-            })
-          );
-        },
-        () => {
-          // Cancelled by user; drop is not replayed.
+      const openDropModal = () => {
+        if (document.body) {
+          ensureBridgeMountedOn(document.body, false);
         }
-      );
+
+        openStagedUploadModal(
+          files,
+          () => {
+            markBatchApproved(files);
+            const dt = new DataTransfer();
+            files.forEach((f) => dt.items.add(f));
+            dropTarget?.dispatchEvent(
+              new DragEvent('drop', {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer: dt,
+              })
+            );
+          },
+          () => {
+            // Cancelled by user; drop is not replayed.
+          }
+        );
+      };
+
+      if (!globalSettingsLoaded) {
+        void loadGlobalSettings().finally(openDropModal);
+      } else {
+        openDropModal();
+      }
     },
     true
   );

@@ -413,8 +413,8 @@ const LocalMigrationCard = () => {
     let totalSucceeded = 0;
     let totalFailed = 0;
 
-    const payload = {
-      offset: 0,
+    let cursor = 0;
+    const basePayload = {
       batchSize: 5,
       region: lmRegion.trim(),
       bucket: lmBucket.trim(),
@@ -435,7 +435,8 @@ const LocalMigrationCard = () => {
           break;
         }
 
-        const r = await postLocalMigrationBatch(payload);
+        const r = await postLocalMigrationBatch({ ...basePayload, cursor });
+        cursor = r.nextCursor;
         totalSucceeded += r.succeeded;
         totalFailed += r.failed;
         setLmSucceeded(totalSucceeded);
@@ -709,7 +710,12 @@ const LocalMigrationCard = () => {
         </Flex>
 
         {lmDone && (
-          <Alert title="Migration complete" variant="success" closeLabel="Dismiss">
+          <Alert
+            title="Migration complete"
+            variant="success"
+            closeLabel="Dismiss"
+            onClose={() => setLmDone(false)}
+          >
             Switch your upload provider to S3 and restart Strapi.
           </Alert>
         )}

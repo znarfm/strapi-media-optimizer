@@ -215,6 +215,7 @@ export type LocalMigrationBatchResult = {
   succeeded: number;
   failed: number;
   remaining: number;
+  nextCursor: number;
   done: boolean;
 };
 
@@ -248,7 +249,7 @@ export async function postLocalMigrationTestConnection(payload: {
 }
 
 export async function postLocalMigrationBatch(payload: {
-  offset: number;
+  cursor: number;
   batchSize: number;
   region: string;
   bucket: string;
