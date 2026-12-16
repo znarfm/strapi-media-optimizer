@@ -2,9 +2,10 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   extractFilePreference,
   resolveFileOptimization,
+  setFileInfoName,
   stripOptimizerFieldsFromFileInfo,
 } from '../src/middlewares/upload-preferences';
-import { optimizeRasterUpload } from '../src/middlewares/upload-transform-helpers';
+import { isImageFile, optimizeRasterUpload } from '../src/middlewares/upload-transform-helpers';
 import type { PluginSettings } from '../src/services/settings';
 import { DEFAULT_ALLOWED_EXTENSIONS } from '../src/middlewares/file-type-policy';
 import * as fx from './fixtures';
@@ -72,6 +73,50 @@ describe('extractFilePreference', () => {
 
     expect(extractFilePreference(ctx, 1, 'second.png').choice).toBe('global');
     expect(extractFilePreference(ctx, 99, 'FIRST.JPG').choice).toBe('original');
+  });
+
+  it('parses request metadata once across many files', () => {
+    const preferences = Array.from({ length: 200 }, (_, i) => ({
+      assetId: `id-${i}`,
+      fileName: `f${i}.png`,
+      preference: { choice: 'global' },
+    }));
+    const fileInfo = preferences.map((p) =>
+      JSON.stringify({ name: p.fileName, optimizerAssetId: p.assetId })
+    );
+    const ctx = {
+      request: {
+        body: {
+          data: JSON.stringify({ imageOptimizerPreferences: preferences, fileInfo }),
+          fileInfo,
+        },
+      },
+    };
+    const spy = vi.spyOn(JSON, 'parse');
+    spy.mockClear();
+    for (let i = 0; i < preferences.length; i++) {
+      expect(extractFilePreference(ctx, i, `f${i}.png`).choice).toBe('global');
+    }
+    expect(spy.mock.calls.length).toBeLessThan(1000);
+    spy.mockRestore();
+  });
+
+  it('updates fileInfo names in memory and flushes data once', () => {
+    const ctx = {
+      request: {
+        body: {
+          data: JSON.stringify({ fileInfo: [{ name: 'a.png' }, { name: 'b.png' }] }),
+          fileInfo: [{ name: 'a.png' }, { name: 'b.png' }],
+        },
+      },
+    };
+    setFileInfoName(ctx, 0, { originalFilename: 'a.webp' });
+    setFileInfoName(ctx, 1, { originalFilename: 'b.webp' });
+    expect((ctx.request.body.fileInfo as any[])[0].name).toBe('a.webp');
+    expect((ctx.request.body.fileInfo as any[])[1].name).toBe('b.webp');
+    const parsedData = JSON.parse(ctx.request.body.data as string);
+    expect(parsedData.fileInfo[0].name).toBe('a.webp');
+    expect(parsedData.fileInfo[1].name).toBe('b.webp');
   });
 
   it('falls back to inline fileInfo optimization fields', () => {
@@ -188,6 +233,15 @@ describe('resolveFileOptimization', () => {
   it('respects webpConversionEnabled: false when no explicit choice is provided', () => {
     const resolved = resolveFileOptimization({}, { ...baseSettings, webpConversionEnabled: false });
     expect(resolved).toEqual({ skip: true });
+  });
+});
+
+describe('isImageFile', () => {
+  it('does not classify SVG as a raster conversion candidate', async () => {
+    const svgByMime = files.make('icon.svg', 'image/svg+xml', fx.svg.clean);
+    expect(await isImageFile(svgByMime)).toBe(false);
+    const svgUndeclared = files.make('icon.svg', 'application/octet-stream', fx.svg.clean);
+    expect(await isImageFile(svgUndeclared)).toBe(false);
   });
 });
 

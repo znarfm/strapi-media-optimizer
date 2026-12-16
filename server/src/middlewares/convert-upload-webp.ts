@@ -3,8 +3,9 @@ import { isStrapiMultipartUpload, processUploadFiles } from './upload-transform-
 import { isUploadRejectedError, toClientSafeMessage } from './upload-rejection';
 
 /**
- * Strapi plugin middleware: PDF + SVG validation, WebP normalization, and fileInfo name sync.
- * Mounted globally from the plugin `bootstrap` (after `strapi::body`, before routes).
+ * Legacy/optional middleware wrapper: PDF + SVG validation, WebP normalization, and fileInfo name
+ * sync. The plugin's bootstrap no longer mounts this globally; validation runs through the core
+ * upload service guard after route authentication and permission checks.
  */
 export default (_config: unknown, { strapi }: { strapi: Core.Strapi }) => {
   return async (ctx: any, next: () => Promise<unknown>) => {

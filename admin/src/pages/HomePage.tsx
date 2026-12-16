@@ -463,9 +463,14 @@ function s3ConnectionSuccessDetail(message: string): string | null {
   return stripped.length > 0 ? stripped : null;
 }
 
-/** RFC 4180: fields that may contain `,` or `"` are enclosed in double quotes; `"` inside a field is escaped as `""`. */
+/**
+ * RFC 4180: fields that may contain `,` or `"` are enclosed in double quotes; `"` inside a field is
+ * escaped as `""`. Leading formula characters are prefixed with an apostrophe so a spreadsheet
+ * does not evaluate attacker-controlled S3 object keys as formulas.
+ */
 function csvEscapeField(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`;
+  const neutralized = /^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
+  return `"${neutralized.replace(/"/g, '""')}"`;
 }
 
 /** Match server `migration.ts` — safe join so `backup` + `upload/x` → `backup/upload/x`, not `backupupload/x`. */

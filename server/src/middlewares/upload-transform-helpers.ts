@@ -5,10 +5,10 @@ import type { Core } from '@strapi/strapi';
 import { PLUGIN_NAME, type OptimizationMode, type OptimizationSettings } from '../constants';
 import type { PluginSettings } from '../services/settings';
 import { applyFileTypePolicy } from './file-type-policy';
-import { checkUploadFilename, randomisedFilename } from './filename-safety';
+import { checkUploadFilename, describeForLog, randomisedFilename } from './filename-safety';
 import { scanPdfActiveContent } from './pdf-active-content';
 import { inspectPdfUpload, isPdfFile } from './pdf-validation';
-import { SVG_MIME_TYPES, hasSvgSignature, isSvgFile, validateSvgFile } from './svg-validation';
+import { hasSvgSignature, isSvgFile, validateSvgFile } from './svg-validation';
 import {
   TYPE_SNIFF_BYTES,
   detectMimeFromBuffer,
@@ -17,8 +17,11 @@ import {
   type UploadFile,
 } from './upload-file';
 import {
+  beginRequestMetadataBatch,
+  endRequestMetadataBatch,
   extractFilePreference,
   resolveFileOptimization,
+  setFileInfoName,
   stripOptimizerFieldsFromFileInfo,
 } from './upload-preferences';
 import { UploadRejectedError } from './upload-rejection';
@@ -59,7 +62,8 @@ async function detectMimeFromBytes(file: UploadFile): Promise<string | undefined
 }
 
 export async function isImageFile(file: UploadFile): Promise<boolean> {
-  if (SVG_MIME_TYPES.includes(file.mimetype) || IMAGE_MIME_TYPES.includes(file.mimetype)) {
+  // SVG is never a raster-conversion candidate: it is validated and stored as SVG.
+  if (IMAGE_MIME_TYPES.includes(file.mimetype)) {
     return true;
   }
   if (isHeicHeifExtension(file.originalFilename)) {
@@ -68,10 +72,7 @@ export async function isImageFile(file: UploadFile): Promise<boolean> {
   try {
     const mime = await detectMimeFromBytes(file);
     if (!mime) return false;
-    // An SVG that slipped past the earlier checks lands here so sharp can rasterise it, which
-    // discards any embedded script along with the XML.
-    if (SVG_MIME_TYPES.includes(mime) || IMAGE_MIME_TYPES.includes(mime)) return true;
-    return mime === 'image/heif' || mime === 'image/heic';
+    return IMAGE_MIME_TYPES.includes(mime) || mime === 'image/heic-sequence';
   } catch {
     return false;
   }
@@ -93,70 +94,16 @@ export function filenameWithWebpExtension(originalFilename: string) {
   return `${base}.webp`;
 }
 
-function applyWebpNameToFileInfoObject(obj: Record<string, unknown>, file: UploadFile) {
-  if (obj && typeof obj === 'object') {
-    obj.name = file.originalFilename;
-  }
-}
-
 export function syncFileInfoNameWithMultipartFile(
   strapi: Core.Strapi,
   ctx: { request?: { body?: unknown } },
   fileIndex: number,
   file: UploadFile
 ) {
-  const body = ctx.request?.body as Record<string, unknown> | undefined;
-  if (!body || typeof body !== 'object') return;
-
-  const roots: Record<string, unknown>[] = [body];
-  const rawData = body.data;
-  if (typeof rawData === 'string') {
-    try {
-      const parsed = JSON.parse(rawData) as Record<string, unknown>;
-      if (parsed && typeof parsed === 'object') roots.push(parsed);
-    } catch {
-      /* ignore */
-    }
-  } else if (rawData && typeof rawData === 'object') {
-    roots.push(rawData as Record<string, unknown>);
-  }
-
-  for (const root of roots) {
-    if (!root.fileInfo) continue;
-    try {
-      const fi = root.fileInfo;
-      if (typeof fi === 'string') {
-        const parsed: unknown = JSON.parse(fi);
-        if (Array.isArray(parsed)) {
-          if (parsed[fileIndex])
-            applyWebpNameToFileInfoObject(parsed[fileIndex] as Record<string, unknown>, file);
-          root.fileInfo = parsed.map((item) => JSON.stringify(item));
-        } else {
-          applyWebpNameToFileInfoObject(parsed as Record<string, unknown>, file);
-          root.fileInfo = JSON.stringify(parsed);
-        }
-      } else if (Array.isArray(fi)) {
-        for (let i = 0; i < fi.length; i++) {
-          const item = fi[i];
-          const obj =
-            typeof item === 'string'
-              ? (JSON.parse(item) as Record<string, unknown>)
-              : (item as Record<string, unknown>);
-          if (i === fileIndex) applyWebpNameToFileInfoObject(obj, file);
-          fi[i] = typeof item === 'string' ? JSON.stringify(obj) : obj;
-        }
-      } else if (typeof fi === 'object' && fi !== null) {
-        applyWebpNameToFileInfoObject(fi as Record<string, unknown>, file);
-      }
-      if (root !== body && body.data !== undefined) {
-        const bd = body.data;
-        if (typeof bd === 'string') {
-          body.data = JSON.stringify(root);
-        }
-      }
-    } catch (e) {
-      strapi.log.warn(`${LOG_PREFIX} fileInfo sync skipped`, e);
-    }
+  try {
+    setFileInfoName(ctx, fileIndex, file);
+  } catch (e) {
+    strapi.log.warn(`${LOG_PREFIX} fileInfo sync skipped`, e);
   }
 }
 
@@ -177,6 +124,9 @@ export function syncFileInfoNameWithMultipartFile(
  * Leading segments are unanchored so a mounted or proxied prefix (`/admin/upload`, `/cms/api/upload`)
  * still matches. Deliberately *not* matched: `/upload/folders`, `/upload/actions/*` and
  * `/upload/unstable/stream-from-urls`, which take JSON rather than file bytes.
+ *
+ * Koa's router is case-insensitive by default, so normalize the path before matching. Otherwise
+ * `POST /UPLOAD` reaches the core upload controller while this matcher skips it.
  */
 const UPLOAD_ENDPOINT = /(?:^|\/)upload(?:\/files(?:\/[^/]+\/replace)?|\/unstable\/stream)?$/;
 
@@ -185,7 +135,8 @@ export function isStrapiMultipartUpload(ctx: {
   path?: string;
 }) {
   if (ctx.request?.method !== 'POST' || !ctx.request?.files?.files) return false;
-  const p = (ctx.path || '').replace(/\/+$/, '') || ctx.path || '';
+  const raw = (ctx.path || '').toLowerCase();
+  const p = raw.replace(/\/+$/, '') || raw;
   return UPLOAD_ENDPOINT.test(p) || p.includes('/plugins/upload');
 }
 
@@ -216,6 +167,7 @@ export async function optimizeRasterUpload(
     const metadata = await sharpFn(input, { failOn: 'error' }).metadata();
     const format = metadata.format as string | undefined;
 
+    // SVG is kept as-is; never rasterise it to WebP or any raster format.
     if (!format || format === 'svg' || (format === 'gif' && mode === 'compress')) {
       return;
     }
@@ -335,7 +287,7 @@ async function enforceUploadPolicy(
   if (typeCheck.outcome === 'rejected') {
     if (typeCheck.diagnostic) {
       strapi.log.warn(
-        `${LOG_PREFIX} "${file.originalFilename}" rejected — ${typeCheck.diagnostic}`
+        `${LOG_PREFIX} "${describeForLog(file.originalFilename)}" rejected — ${typeCheck.diagnostic}`
       );
     }
     throw new UploadRejectedError(typeCheck.errorMessage);
@@ -360,7 +312,7 @@ async function transformSingleUpload(
     if (pdfCheck.outcome === 'invalid') {
       if (pdfCheck.diagnostic) {
         strapi.log.warn(
-          `${LOG_PREFIX} "${file.originalFilename}" rejected — ${pdfCheck.diagnostic}`
+          `${LOG_PREFIX} "${describeForLog(file.originalFilename)}" rejected — ${pdfCheck.diagnostic}`
         );
       }
       throw new UploadRejectedError(pdfCheck.errorMessage);
@@ -371,13 +323,16 @@ async function transformSingleUpload(
         const scan = await scanPdfActiveContent(file);
         if (scan.outcome === 'blocked') {
           strapi.log.warn(
-            `${LOG_PREFIX} "${file.originalFilename}" active content — ${scan.diagnostic}`
+            `${LOG_PREFIX} "${describeForLog(file.originalFilename)}" active content — ${scan.diagnostic}`
           );
           throw new UploadRejectedError(scan.errorMessage);
         }
         if (scan.outcome === 'inconclusive') {
           strapi.log.warn(
-            `${LOG_PREFIX} "${file.originalFilename}" stored, but the active-content scan was incomplete — ${scan.diagnostic}`
+            `${LOG_PREFIX} "${describeForLog(file.originalFilename)}" rejected — active-content scan was inconclusive: ${scan.diagnostic}`
+          );
+          throw new UploadRejectedError(
+            'PDF rejected: active-content scanning could not verify this document.'
           );
         }
       }
@@ -417,46 +372,68 @@ async function transformSingleUpload(
   }
 }
 
-export async function processUploadFiles(ctx: any, strapi: Core.Strapi) {
+const processedUploadFiles = new WeakSet<object>();
+
+export async function processUploadFileList(
+  filesInput: UploadFile | UploadFile[] | undefined,
+  ctx: { request?: { body?: unknown } },
+  strapi: Core.Strapi
+) {
+  if (!filesInput) return;
+  const rawFiles = Array.isArray(filesInput) ? filesInput : [filesInput];
+  const filesToProcess = rawFiles.filter(
+    (file) => file && typeof file === 'object' && !processedUploadFiles.has(file)
+  );
+  if (filesToProcess.length === 0) return;
+
   const settings = (await strapi.plugin(PLUGIN_NAME).service('settings').get()) as UploadSettings;
 
-  const files = ctx.request.files?.files;
-  if (!files) return;
-  const filesToProcess = Array.isArray(files) ? files : [files];
+  beginRequestMetadataBatch(ctx);
+  try {
+    for (let fileIndex = 0; fileIndex < filesToProcess.length; fileIndex++) {
+      const file = filesToProcess[fileIndex] as UploadFile;
+      try {
+        if ((!file?.filepath && !file?.buffer) || !file?.originalFilename) {
+          throw new UploadRejectedError('Invalid file upload.');
+        }
 
-  for (let fileIndex = 0; fileIndex < filesToProcess.length; fileIndex++) {
-    const file = filesToProcess[fileIndex] as UploadFile;
-    try {
-      if ((!file?.filepath && !file?.buffer) || !file?.originalFilename) {
-        throw new UploadRejectedError('Invalid file upload.');
-      }
+        if (settings.fileTypePolicyEnabled) {
+          await enforceUploadPolicy(ctx, strapi, file, fileIndex, settings);
+        }
 
-      if (settings.fileTypePolicyEnabled) {
-        await enforceUploadPolicy(ctx, strapi, file, fileIndex, settings);
-      }
+        await transformSingleUpload(ctx, strapi, file, fileIndex, settings);
 
-      await transformSingleUpload(ctx, strapi, file, fileIndex, settings);
+        // Last, so the extension is the final one — a JPEG that became a WebP is renamed as a WebP.
+        if (settings.randomizeStoredFilenames) {
+          file.originalFilename = randomisedFilename(file.originalFilename);
+          syncFileInfoNameWithMultipartFile(strapi, ctx, fileIndex, file);
+        }
+        processedUploadFiles.add(file);
+      } catch (error) {
+        const name = file?.originalFilename || 'unknown';
 
-      // Last, so the extension is the final one — a JPEG that became a WebP is renamed as a WebP.
-      if (settings.randomizeStoredFilenames) {
-        file.originalFilename = randomisedFilename(file.originalFilename);
-        syncFileInfoNameWithMultipartFile(strapi, ctx, fileIndex, file);
-      }
-    } catch (error) {
-      const name = file?.originalFilename || 'unknown';
-
-      // A refusal is expected behaviour: log it as such and let the middleware return 400 with
-      // the reason. Anything else is a fault on our side — it keeps its stack, is logged at
-      // error level, and propagates so the middleware answers 500 with a generic message rather
-      // than handing the uploader a raw internal error (which can carry temp-file paths).
-      if (error instanceof UploadRejectedError) {
-        strapi.log.warn(`${LOG_PREFIX} Upload refused — "${name}": ${error.message}`);
+        if (error instanceof UploadRejectedError) {
+          strapi.log.warn(
+            `${LOG_PREFIX} Upload refused — "${describeForLog(name)}": ${error.message}`
+          );
+          throw error;
+        }
+        strapi.log.error(
+          `${LOG_PREFIX} Unexpected error processing "${describeForLog(name)}"`,
+          error
+        );
         throw error;
       }
-      strapi.log.error(`${LOG_PREFIX} Unexpected error processing "${name}"`, error);
-      throw error;
     }
+  } finally {
+    endRequestMetadataBatch(ctx);
   }
 
   stripOptimizerFieldsFromFileInfo(ctx);
+}
+
+export async function processUploadFiles(ctx: any, strapi: Core.Strapi) {
+  const files = ctx.request?.files?.files;
+  if (!files) return;
+  await processUploadFileList(files, ctx, strapi);
 }

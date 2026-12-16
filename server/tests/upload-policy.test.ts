@@ -5,7 +5,7 @@ import {
   DEFAULT_ALLOWED_EXTENSIONS,
   normaliseAllowedExtensions,
 } from '../src/middlewares/file-type-policy';
-import { isSvgFile, validateSvgFile } from '../src/middlewares/svg-validation';
+import { hasSvgSignature, isSvgFile, validateSvgFile } from '../src/middlewares/svg-validation';
 import { toClientSafeMessage } from '../src/middlewares/upload-rejection';
 import * as fx from './fixtures';
 
@@ -158,11 +158,40 @@ describe('SVG uploads', () => {
     ['external use reference', () => fx.svg.externalUse, /use element referencing/i],
     ['SMIL animation', () => fx.svg.smilSet, /SMIL animation/i],
     ['XML stylesheet', () => fx.svg.xmlStylesheet, /stylesheet processing/i],
+    ['namespace prefix with underscore on script', () => fx.svg.prefixedScript, /script element/i],
+    [
+      'namespace prefix with underscore on external use',
+      () => fx.svg.prefixedExternalUse,
+      /use element referencing/i,
+    ],
+    [
+      'namespace prefix with underscore on external link',
+      () => fx.svg.prefixedExternalLink,
+      /external-resource element/i,
+    ],
   ])('rejects a prolog-bearing SVG with a %s, at the scanner', async (_label, make, expected) => {
     const r = await runGate('x.svg', 'image/svg+xml', make());
     expect(r.verdict).toBe('REJECTED');
     expect(r.stage).toBe('svg-scan');
     expect(r.reason).toMatch(expected);
+  });
+
+  it('recognises a prefixed SVG root sniffed under a text extension', async () => {
+    const file = files.make('payload.txt', 'text/plain', fx.svg.prefixedRootWithScript);
+    expect(await hasSvgSignature(file)).toBe(true);
+    const check = await validateSvgFile(file, SVG_LIMIT);
+    expect(check.outcome).toBe('invalid');
+    if (check.outcome !== 'invalid') throw new Error('expected invalid');
+    expect(check.errorMessage).toMatch(/script element/i);
+  });
+
+  it('stays linear on many unterminated use elements', async () => {
+    const payload = '<svg>' + ' <use'.repeat(40_000);
+    const file = files.make('wide.svg', 'image/svg+xml', Buffer.from(payload));
+    const started = Date.now();
+    const check = await validateSvgFile(file, SVG_LIMIT);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(check.outcome).toBe('valid');
   });
 
   it('rejects XML that is not an SVG', async () => {

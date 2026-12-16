@@ -1,17 +1,8 @@
 import type { Core } from '@strapi/strapi';
 import { PLUGIN_NAME } from './constants';
 import { formatBytes, resolveUploadLimit } from './middlewares/upload-size';
+import { installUploadServiceGuard } from './upload-service-guard';
 
-type MiddlewareFactory = (
-  config: unknown,
-  opts: { strapi: Core.Strapi }
-) => (ctx: unknown, next: () => Promise<unknown>) => Promise<unknown>;
-
-/**
- * Mounts the upload transform on the global Koa app after core `initMiddlewares` (runs in plugin bootstrap).
- * This avoids requiring a line in the host `config/middlewares.ts`; order is still after `strapi::body`
- * and before the router is mounted at listen time.
- */
 /**
  * The plugin decides what may be *stored*. It has no say in how the bytes are later *served*, and
  * the local provider serves them from inside the web root as static files. That is fine for images
@@ -58,16 +49,5 @@ export default async ({ strapi }: { strapi: Core.Strapi }) => {
   reportUploadLimit(strapi);
   warnAboutLocalProvider(strapi);
 
-  const factory = strapi.plugin(PLUGIN_NAME).middleware('convert-upload-webp') as
-    | MiddlewareFactory
-    | undefined;
-  if (typeof factory !== 'function') {
-    strapi.log.warn(
-      `[${PLUGIN_NAME}] Middleware factory "convert-upload-webp" is missing; WebP upload optimization is disabled.`
-    );
-    return;
-  }
-
-  const handler = factory({}, { strapi });
-  strapi.server.use(handler);
+  installUploadServiceGuard(strapi);
 };

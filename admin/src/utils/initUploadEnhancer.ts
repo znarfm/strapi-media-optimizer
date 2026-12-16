@@ -112,7 +112,7 @@ const isUploadPendingModal = (root: Element) => {
     return true;
   }
 
-  const hasImageAsset = /\.(jpe?g|png|webp|gif|svg|bmp|tiff?|avif|heic|heif)/i.test(text);
+  const hasImageAsset = /\.(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)/i.test(text);
   const hasEditButton = [...root.querySelectorAll('button')].some((btn) =>
     isActionButtonLabel(btn, ['edit'])
   );
