@@ -456,11 +456,68 @@ const isInsideMediaLibraryOrInput = (target: Element | null) => {
   }
   return Boolean(
     target.closest('[role="dialog"]') ||
-    document.querySelector(
-      '[data-testid="assets-dropzone"], [data-testid="editor-file-drop-zone"]'
-    ) ||
-    target.tagName === 'INPUT'
+    document.querySelector('[data-testid="assets-dropzone"], [data-testid="editor-file-drop-zone"]')
   );
+};
+
+const GLOBAL_SETTINGS_WAIT_MS = 1500;
+
+const waitForGlobalSettings = (): Promise<void> => {
+  if (globalSettingsLoaded) {
+    return Promise.resolve();
+  }
+  return Promise.race([
+    loadGlobalSettings(),
+    new Promise<void>((resolve) => {
+      window.setTimeout(resolve, GLOBAL_SETTINGS_WAIT_MS);
+    }),
+  ]);
+};
+
+type QueuedStagedBatch = {
+  files: File[];
+  onConfirm: () => void;
+  onCancel: () => void;
+};
+
+const pendingStagedBatches: QueuedStagedBatch[] = [];
+let stagingInFlight = false;
+
+const drainStagedBatchQueue = () => {
+  if (stagingInFlight || pendingStagedBatches.length === 0) {
+    return;
+  }
+
+  const next = pendingStagedBatches.shift()!;
+  stagingInFlight = true;
+
+  void waitForGlobalSettings().finally(() => {
+    if (document.body) {
+      ensureBridgeMountedOn(document.body, false);
+    }
+
+    const finish = () => {
+      stagingInFlight = false;
+      drainStagedBatchQueue();
+    };
+
+    openStagedUploadModal(
+      next.files,
+      () => {
+        next.onConfirm();
+        finish();
+      },
+      () => {
+        next.onCancel();
+        finish();
+      }
+    );
+  });
+};
+
+const enqueueStagedBatch = (batch: QueuedStagedBatch) => {
+  pendingStagedBatches.push(batch);
+  drainStagedBatchQueue();
 };
 
 const attachV2UploadInterceptors = () => {
@@ -492,27 +549,19 @@ const attachV2UploadInterceptors = () => {
       event.stopImmediatePropagation();
       event.preventDefault();
 
-      if (!globalSettingsLoaded) {
-        void loadGlobalSettings();
-      }
-
-      if (document.body) {
-        ensureBridgeMountedOn(document.body, false);
-      }
-
-      openStagedUploadModal(
+      enqueueStagedBatch({
         files,
-        () => {
+        onConfirm: () => {
           markBatchApproved(files);
           const dt = new DataTransfer();
           files.forEach((f) => dt.items.add(f));
           target.files = dt.files;
           target.dispatchEvent(new Event('change', { bubbles: true }));
         },
-        () => {
+        onCancel: () => {
           target.value = '';
-        }
-      );
+        },
+      });
     },
     true
   );
@@ -542,14 +591,10 @@ const attachV2UploadInterceptors = () => {
       event.preventDefault();
       document.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
 
-      if (document.body) {
-        ensureBridgeMountedOn(document.body, false);
-      }
-
       const dropTarget = event.target;
-      openStagedUploadModal(
+      enqueueStagedBatch({
         files,
-        () => {
+        onConfirm: () => {
           markBatchApproved(files);
           const dt = new DataTransfer();
           files.forEach((f) => dt.items.add(f));
@@ -561,10 +606,10 @@ const attachV2UploadInterceptors = () => {
             })
           );
         },
-        () => {
+        onCancel: () => {
           // Cancelled by user; drop is not replayed.
-        }
-      );
+        },
+      });
     },
     true
   );

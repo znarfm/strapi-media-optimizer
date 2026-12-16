@@ -13,7 +13,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async testConnection(ctx: any) {
-    const body = ctx.request.body as {
+    const body = (ctx.request.body ?? {}) as {
       region?: string;
       bucket?: string;
       accessKeyId?: string;
@@ -50,7 +50,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async migrateBatch(ctx: any) {
-    const body = ctx.request.body as {
+    const body = (ctx.request.body ?? {}) as {
+      cursor?: unknown;
       offset?: unknown;
       batchSize?: unknown;
       region?: string;
@@ -95,15 +96,32 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return;
     }
 
-    const offset = typeof body.offset === 'number' && body.offset >= 0 ? body.offset : 0;
+    if (body.cursor === undefined && typeof body.offset === 'number' && body.offset > 0) {
+      ctx.status = 400;
+      ctx.body = {
+        error: {
+          message:
+            'Non-zero offset pagination is no longer supported; pass cursor (last processed file ID) instead.',
+        },
+      };
+      return;
+    }
+
+    const rawCursor = body.cursor ?? 0;
+    const cursor =
+      typeof rawCursor === 'number' && Number.isFinite(rawCursor) && rawCursor >= 0
+        ? Math.trunc(rawCursor)
+        : 0;
     const batchSize =
-      typeof body.batchSize === 'number' ? Math.min(20, Math.max(1, body.batchSize)) : 5;
+      typeof body.batchSize === 'number' && Number.isFinite(body.batchSize)
+        ? Math.min(20, Math.max(1, Math.trunc(body.batchSize)))
+        : 5;
 
     try {
       const result = await strapi
         .plugin(PLUGIN_NAME)
         .service('localMigration')
-        .migrateBatch(offset, batchSize, {
+        .migrateBatch(cursor, batchSize, {
           region: body.region.trim(),
           bucket: body.bucket.trim(),
           accessKeyId: body.accessKeyId.trim(),

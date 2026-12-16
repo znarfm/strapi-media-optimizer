@@ -7,6 +7,7 @@ import {
   downloadRemoteBuffer,
   resolveSafeRemoteUrl,
 } from '../src/services/conversion';
+import conversionControllerFactory from '../src/controllers/conversion';
 
 vi.mock('node:https', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:https')>();
@@ -102,5 +103,41 @@ describe('conversion remote URL safety', () => {
     await expect(downloadRemoteBuffer('https://8.8.8.8/image.png', 100)).rejects.toThrow(
       /private or internal/i
     );
+  });
+});
+
+describe('conversion controller', () => {
+  it('handles undefined request body and rounds float quality', async () => {
+    const convertBatch = vi.fn<
+      (ids: number[], quality: number, mimes: string[]) => Promise<Record<string, unknown>>
+    >(async () => ({
+      converted: 1,
+      failed: 0,
+      errors: [],
+      originalKB: 100,
+      newKB: 50,
+      savedKB: 50,
+    }));
+    const strapi = {
+      plugin: () => ({
+        service: (name: string) =>
+          name === 'conversion'
+            ? { convertBatch }
+            : {
+                get: vi.fn<() => Promise<{ webpQuality: number }>>(async () => ({
+                  webpQuality: 82,
+                })),
+              },
+      }),
+    } as any;
+    const ctrl = conversionControllerFactory({ strapi });
+
+    const emptyCtx: any = { request: {} };
+    await ctrl.convertBatch(emptyCtx);
+    expect(emptyCtx.status).toBe(400);
+
+    const floatCtx: any = { request: { body: { fileIds: [1], quality: 82.6 } } };
+    await ctrl.convertBatch(floatCtx);
+    expect(convertBatch).toHaveBeenCalledWith([1], 83, []);
   });
 });

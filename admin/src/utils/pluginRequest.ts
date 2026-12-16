@@ -172,6 +172,7 @@ export async function postS3CopyBatch(payload: Record<string, unknown>) {
     const body = data as {
       data?: {
         copiedKeys: string[];
+        skippedKeys?: string[];
         nextContinuationToken?: string;
         done: boolean;
         listed: number;
@@ -215,6 +216,8 @@ export type LocalMigrationBatchResult = {
   succeeded: number;
   failed: number;
   remaining: number;
+  nextCursor?: number;
+  exhausted?: boolean;
   done: boolean;
 };
 
@@ -248,7 +251,7 @@ export async function postLocalMigrationTestConnection(payload: {
 }
 
 export async function postLocalMigrationBatch(payload: {
-  offset: number;
+  cursor: number;
   batchSize: number;
   region: string;
   bucket: string;

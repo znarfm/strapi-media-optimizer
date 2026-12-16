@@ -321,17 +321,20 @@ export async function processUploadFileList(
 ) {
   if (!filesInput) return;
   const rawFiles = Array.isArray(filesInput) ? filesInput : [filesInput];
-  const filesToProcess = rawFiles.filter(
+  const hasPending = rawFiles.some(
     (file) => file && typeof file === 'object' && !processedUploadFiles.has(file)
   );
-  if (filesToProcess.length === 0) return;
+  if (!hasPending) return;
 
   const settings = (await strapi.plugin(PLUGIN_NAME).service('settings').get()) as UploadSettings;
 
   beginRequestMetadataBatch(ctx);
   try {
-    for (let fileIndex = 0; fileIndex < filesToProcess.length; fileIndex++) {
-      const file = filesToProcess[fileIndex] as UploadFile;
+    for (let fileIndex = 0; fileIndex < rawFiles.length; fileIndex++) {
+      const file = rawFiles[fileIndex] as UploadFile;
+      if (!file || typeof file !== 'object' || processedUploadFiles.has(file)) {
+        continue;
+      }
       try {
         if ((!file?.filepath && !file?.buffer) || !file?.originalFilename) {
           throw new UploadRejectedError('Invalid file upload.');

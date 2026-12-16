@@ -35,7 +35,27 @@ let globalSettings: GlobalOptimizationSettings = { ...DEFAULT_GLOBAL_SETTINGS };
 const assetPreferencesById = new Map<string, AssetOptimizationPreference>();
 const assetNamesById = new Map<string, string>();
 const assetDimensionsById = new Map<string, { width: number; height: number }>();
-const assetPreferencesByFileKey = new Map<string, AssetOptimizationPreference>();
+const FILE_KEY_PREFERENCE_TTL_MS = 30_000;
+const assetPreferencesByFileKey = new Map<
+  string,
+  { preference: AssetOptimizationPreference; expiresAt: number }
+>();
+
+const pruneExpiredFileKeyPreferences = (now = Date.now()) => {
+  for (const [key, entry] of assetPreferencesByFileKey.entries()) {
+    if (entry.expiresAt <= now) {
+      assetPreferencesByFileKey.delete(key);
+    }
+  }
+};
+
+const consumeFileKeyPreference = (key: string): AssetOptimizationPreference | undefined => {
+  const entry = assetPreferencesByFileKey.get(key);
+  if (!entry) return undefined;
+  assetPreferencesByFileKey.delete(key);
+  if (entry.expiresAt <= Date.now()) return undefined;
+  return entry.preference;
+};
 
 let cards: UploadAssetEntry[] = [];
 let cardsSnapshot: UploadAssetEntry[] = [];
@@ -234,11 +254,12 @@ const cleanupStagedFiles = () => {
 };
 
 export const confirmStagedUpload = () => {
+  const expiresAt = Date.now() + FILE_KEY_PREFERENCE_TTL_MS;
   stagedFiles.forEach((entry) => {
     const preference = getAssetPreference(entry.assetId);
     assetPreferencesByFileKey.set(
       buildFileKey(entry.file.name, entry.file.size, entry.file.lastModified),
-      structuredClone(preference)
+      { preference: structuredClone(preference), expiresAt }
     );
   });
 
@@ -254,7 +275,11 @@ export const cancelStagedUpload = () => {
   const cancel = stagedCancelCallback;
   stagedConfirmCallback = null;
   stagedCancelCallback = null;
-  assetPreferencesByFileKey.clear();
+  stagedFiles.forEach((entry) => {
+    assetPreferencesByFileKey.delete(
+      buildFileKey(entry.file.name, entry.file.size, entry.file.lastModified)
+    );
+  });
   cleanupStagedFiles();
   notify();
   cancel?.();
@@ -287,8 +312,8 @@ export const openAssetEditor = (assetId: string) => {
 
     draftPreference.custom = {
       ...current,
-      maxWidth: current.maxWidth > 0 ? current.maxWidth : seeded.maxWidth,
-      maxHeight: current.maxHeight > 0 ? current.maxHeight : seeded.maxHeight,
+      maxWidth: typeof current.maxWidth === 'number' ? current.maxWidth : seeded.maxWidth,
+      maxHeight: typeof current.maxHeight === 'number' ? current.maxHeight : seeded.maxHeight,
     };
   }
 
@@ -367,7 +392,7 @@ export const clearUploadSession = () => {
   }
 
   assetPreferencesById.clear();
-  assetPreferencesByFileKey.clear();
+  pruneExpiredFileKeyPreferences();
   assetNamesById.clear();
   assetDimensionsById.clear();
   cards = [];
@@ -394,13 +419,8 @@ const findPreferenceByAssetName = (
     const preference = assetPreferencesById.get(assetId);
 
     if (preference) {
-      assetPreferencesByFileKey.set(
-        buildFileKey(file.name, file.size, file.lastModified),
-        preference
-      );
+      return preference;
     }
-
-    return preference;
   }
 
   return undefined;
@@ -435,26 +455,18 @@ const resolvePreferenceForFile = (
   index: number,
   batchSize: number
 ): AssetOptimizationPreference => {
-  const fileKey = buildFileKey(file.name, file.size, file.lastModified);
-  const byFileKey = assetPreferencesByFileKey.get(fileKey);
-  if (byFileKey) {
-    return byFileKey;
-  }
+  pruneExpiredFileKeyPreferences();
 
+  const fileKey = buildFileKey(file.name, file.size, file.lastModified);
   const parsedName = String(parsed.name ?? file.name);
   const parsedFileKey = buildFileKey(parsedName, file.size, file.lastModified);
-  const byParsedFileKey = assetPreferencesByFileKey.get(parsedFileKey);
-  if (byParsedFileKey) {
-    return byParsedFileKey;
-  }
 
   const card = findCardForFile(file, parsed, index, batchSize);
-
   if (card) {
     const byCard = assetPreferencesById.get(card.assetId);
-
     if (byCard) {
-      assetPreferencesByFileKey.set(fileKey, byCard);
+      assetPreferencesByFileKey.delete(fileKey);
+      assetPreferencesByFileKey.delete(parsedFileKey);
       return byCard;
     }
   }
@@ -463,9 +475,20 @@ const resolvePreferenceForFile = (
   if (typeof assetId === 'string') {
     const byId = assetPreferencesById.get(assetId);
     if (byId) {
-      assetPreferencesByFileKey.set(fileKey, byId);
+      assetPreferencesByFileKey.delete(fileKey);
+      assetPreferencesByFileKey.delete(parsedFileKey);
       return byId;
     }
+  }
+
+  const byFileKey = consumeFileKeyPreference(fileKey);
+  if (byFileKey) {
+    return byFileKey;
+  }
+
+  const byParsedFileKey = consumeFileKeyPreference(parsedFileKey);
+  if (byParsedFileKey) {
+    return byParsedFileKey;
   }
 
   const byName = findPreferenceByAssetName(parsedName, file);
@@ -530,6 +553,10 @@ const transformUploadFormData = (sourceFormData: FormData): FormData => {
       fileInfos.push(value);
     }
   });
+
+  if (files.length === 0) {
+    return sourceFormData;
+  }
 
   const preferencesPayload: Array<{
     assetId?: string;

@@ -34,7 +34,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async convertBatch(ctx: any) {
-    const { fileIds, quality, losslessMimes } = ctx.request.body as {
+    const { fileIds, quality, losslessMimes } = (ctx.request.body ?? {}) as {
       fileIds?: unknown;
       quality?: unknown;
       losslessMimes?: unknown;
@@ -58,7 +58,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return;
     }
 
-    let webpQuality = typeof quality === 'number' ? Math.min(100, Math.max(1, quality)) : null;
+    let webpQuality =
+      typeof quality === 'number' && Number.isFinite(quality)
+        ? Math.min(100, Math.max(1, Math.round(quality)))
+        : null;
     if (webpQuality === null) {
       try {
         const settings = await strapi.plugin(PLUGIN_NAME).service('settings').get();
