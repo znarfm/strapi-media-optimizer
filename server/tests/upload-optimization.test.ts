@@ -19,6 +19,7 @@ const baseSettings: PluginSettings = {
   jpegQuality: 80,
   pngCompressionLevel: 9,
   webpConversionEnabled: true,
+  convertAnimatedGifs: false,
 };
 
 describe('extractFilePreference', () => {
@@ -429,8 +430,8 @@ describe('optimizeRasterUpload', () => {
       .gif({ delay: [100, 100, 100] })
       .toBuffer();
 
-    const file = files.make('anim.gif', 'image/gif', gifBuf);
-    await optimizeRasterUpload(fakeStrapi, file, 'webp', {
+    const skippedFile = files.make('anim-skip.gif', 'image/gif', gifBuf);
+    await optimizeRasterUpload(fakeStrapi, skippedFile, 'webp', {
       mode: 'webp',
       webpQuality: 80,
       jpegQuality: 80,
@@ -438,6 +439,24 @@ describe('optimizeRasterUpload', () => {
       maxWidth: 20,
       maxHeight: 0,
     });
+    expect(skippedFile.mimetype).toBe('image/gif');
+    expect(skippedFile.originalFilename).toBe('anim-skip.gif');
+
+    const file = files.make('anim.gif', 'image/gif', gifBuf);
+    await optimizeRasterUpload(
+      fakeStrapi,
+      file,
+      'webp',
+      {
+        mode: 'webp',
+        webpQuality: 80,
+        jpegQuality: 80,
+        pngCompressionLevel: 9,
+        maxWidth: 20,
+        maxHeight: 0,
+      },
+      { convertAnimatedGifs: true }
+    );
 
     expect(file.mimetype).toBe('image/webp');
     expect(file.originalFilename).toBe('anim.webp');

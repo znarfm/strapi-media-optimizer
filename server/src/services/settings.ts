@@ -15,6 +15,7 @@ export type PluginSettings = {
   jpegQuality: number;
   pngCompressionLevel: number;
   webpConversionEnabled: boolean;
+  convertAnimatedGifs: boolean;
 };
 
 const DEFAULTS: PluginSettings = {
@@ -24,6 +25,7 @@ const DEFAULTS: PluginSettings = {
   jpegQuality: 80,
   pngCompressionLevel: 9,
   webpConversionEnabled: true,
+  convertAnimatedGifs: false,
 };
 
 /**
@@ -120,6 +122,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
           DEFAULTS.pngCompressionLevel
       ),
       webpConversionEnabled,
+      convertAnimatedGifs:
+        typeof stored?.convertAnimatedGifs === 'boolean'
+          ? stored.convertAnimatedGifs
+          : (configDefaults.convertAnimatedGifs ?? DEFAULTS.convertAnimatedGifs),
     };
   }
 
@@ -168,6 +174,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
             ? clampPngCompression(partial.pngCompressionLevel, current.pngCompressionLevel)
             : current.pngCompressionLevel,
         webpConversionEnabled,
+        convertAnimatedGifs:
+          partial.convertAnimatedGifs !== undefined
+            ? Boolean(partial.convertAnimatedGifs)
+            : current.convertAnimatedGifs,
       };
       await getStore().set({ value: next });
       return next;

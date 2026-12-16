@@ -18,6 +18,7 @@ export default {
     jpegQuality: 80,
     pngCompressionLevel: 9,
     webpConversionEnabled: true,
+    convertAnimatedGifs: false,
   },
   validator(config: {
     defaultChoice?: unknown;
@@ -26,6 +27,7 @@ export default {
     jpegQuality?: number;
     pngCompressionLevel?: number;
     webpConversionEnabled?: boolean;
+    convertAnimatedGifs?: boolean;
   }) {
     if (config.defaultChoice !== undefined) {
       if (

@@ -1,4 +1,4 @@
-import { writeFile } from 'fs/promises';
+import { stat, writeFile } from 'fs/promises';
 import path from 'path';
 import { getSharp } from '../host-sharp';
 import type { Core } from '@strapi/strapi';
@@ -8,7 +8,6 @@ import {
   TYPE_SNIFF_BYTES,
   detectMimeFromBuffer,
   readHeadBytes,
-  readWholeUpload,
   type UploadFile,
 } from './upload-file';
 import {
@@ -149,16 +148,37 @@ export async function convertRasterUploadToWebP(
   });
 }
 
+function isHeicHeifFile(file: UploadFile): boolean {
+  return (
+    file.mimetype === 'image/heic' ||
+    file.mimetype === 'image/heif' ||
+    file.mimetype === 'image/heif-sequence' ||
+    isHeicHeifExtension(file.originalFilename)
+  );
+}
+
+function isUnsupportedHeifError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /heif|hevc|no decoding plugin|unsupported compression|bad seek/i.test(msg);
+}
+
 export async function optimizeRasterUpload(
   strapi: Core.Strapi,
   file: UploadFile,
   mode: OptimizationMode,
-  optSettings: OptimizationSettings
+  optSettings: OptimizationSettings,
+  options?: { convertAnimatedGifs?: boolean }
 ) {
-  const input = await readWholeUpload(file);
+  const inputSource: Buffer | string = file.buffer ?? file.filepath;
+  const inputSize = file.buffer
+    ? file.buffer.length
+    : typeof file.size === 'number' && file.size > 0
+      ? file.size
+      : (await stat(file.filepath)).size;
+
   try {
     const sharpFn = getSharp(strapi);
-    const metadata = await sharpFn(input, { failOn: 'error' }).metadata();
+    const metadata = await sharpFn(inputSource, { failOn: 'error' }).metadata();
     const format = metadata.format as string | undefined;
 
     // SVG, AVIF, and JXL are kept as-is; never downgrade next-gen formats to WebP.
@@ -169,6 +189,11 @@ export async function optimizeRasterUpload(
       format === 'jxl' ||
       (format === 'gif' && mode === 'compress')
     ) {
+      return;
+    }
+
+    const isAnimated = (metadata.pages ?? 1) > 1 && (format === 'gif' || format === 'webp');
+    if (format === 'gif' && isAnimated && !options?.convertAnimatedGifs) {
       return;
     }
 
@@ -188,8 +213,9 @@ export async function optimizeRasterUpload(
       return;
     }
 
-    const isAnimated = (metadata.pages ?? 1) > 1 && (format === 'gif' || format === 'webp');
-    let pipeline = sharpFn(input, { failOn: 'error', animated: isAnimated }).rotate();
+    let pipeline = sharpFn(inputSource, { failOn: 'error', animated: isAnimated })
+      .rotate()
+      .keepIccProfile();
 
     if (shouldResize) {
       pipeline = pipeline.resize(
@@ -223,7 +249,7 @@ export async function optimizeRasterUpload(
 
     const outBuffer = await pipeline.toBuffer();
 
-    if (mode === 'compress' && !shouldResize && outBuffer.length >= input.length) {
+    if (!shouldResize && outBuffer.length >= inputSize) {
       return;
     }
 
@@ -241,6 +267,12 @@ export async function optimizeRasterUpload(
       file.originalFilename = filenameWithWebpExtension(file.originalFilename);
     }
   } catch (err) {
+    if (isHeicHeifFile(file) && isUnsupportedHeifError(err)) {
+      strapi.log.warn(
+        `${LOG_PREFIX} Skipping HEIC/HEIF optimization for "${file.originalFilename}" (host libvips lacks HEVC decoder): ${err instanceof Error ? err.message : String(err)}`
+      );
+      return;
+    }
     strapi.log.error(`${LOG_PREFIX} Sharp optimization failed:`, err);
     throw new UploadRejectedError(
       mode === 'webp' ? 'Could not process this image as WebP.' : 'Could not optimize this image.'
@@ -273,7 +305,9 @@ async function transformSingleUpload(
       return;
     }
 
-    await optimizeRasterUpload(strapi, file, resolved.mode, resolved.settings);
+    await optimizeRasterUpload(strapi, file, resolved.mode, resolved.settings, {
+      convertAnimatedGifs: settings.convertAnimatedGifs,
+    });
     syncFileInfoNameWithMultipartFile(strapi, ctx, fileIndex, file);
   }
 }

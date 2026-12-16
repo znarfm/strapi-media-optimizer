@@ -44,6 +44,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       jpegQuality?: number;
       pngCompressionLevel?: number;
       webpConversionEnabled?: boolean;
+      convertAnimatedGifs?: boolean;
     };
     const data = await strapi.plugin(PLUGIN_NAME).service('settings').set({
       defaultChoice: body.defaultChoice,
@@ -52,6 +53,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       jpegQuality: body.jpegQuality,
       pngCompressionLevel: body.pngCompressionLevel,
       webpConversionEnabled: body.webpConversionEnabled,
+      convertAnimatedGifs: body.convertAnimatedGifs,
     });
     ctx.body = { data };
   },

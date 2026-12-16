@@ -58,6 +58,7 @@ const UploadOptimizationPanel = () => {
   const [quality, setQuality] = useState(82);
   const [jpegQuality, setJpegQuality] = useState(80);
   const [pngCompressionLevel, setPngCompressionLevel] = useState(9);
+  const [convertAnimatedGifs, setConvertAnimatedGifs] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -71,6 +72,7 @@ const UploadOptimizationPanel = () => {
       setQuality(s.webpQuality);
       setJpegQuality(s.jpegQuality ?? 80);
       setPngCompressionLevel(s.pngCompressionLevel ?? 9);
+      setConvertAnimatedGifs(Boolean(s.convertAnimatedGifs));
     } catch (e) {
       toggleNotification({
         type: 'danger',
@@ -96,6 +98,7 @@ const UploadOptimizationPanel = () => {
         jpegQuality,
         pngCompressionLevel,
         webpConversionEnabled: defaultChoice !== 'original',
+        convertAnimatedGifs,
       });
       setGlobalSettings({
         defaultChoice: saved.defaultChoice,
@@ -209,6 +212,14 @@ const UploadOptimizationPanel = () => {
             </Field.Root>
           </Grid.Item>
         </Grid.Root>
+
+        <Checkbox
+          checked={convertAnimatedGifs}
+          onCheckedChange={(v: boolean | 'indeterminate') => setConvertAnimatedGifs(v === true)}
+          disabled={loading || saving}
+        >
+          Convert animated GIFs to WebP (off by default — CPU/memory intensive)
+        </Checkbox>
 
         <Flex gap={2}>
           <Button onClick={() => void save()} loading={saving} disabled={loading}>
@@ -2042,6 +2053,12 @@ const ConversionPanel = () => {
             </Button>
           </Flex>
         </Flex>
+
+        <Alert variant="warning" title="Before converting">
+          Media Library relations update automatically, but raw /uploads/... URLs embedded inside
+          Rich Text, Markdown, or HTML fields will not be rewritten. Run bulk conversion from a
+          single Strapi instance.
+        </Alert>
 
         {statsLoading ? (
           <Typography variant="pi" textColor="neutral500">

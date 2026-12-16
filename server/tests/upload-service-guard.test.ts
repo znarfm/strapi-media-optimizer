@@ -13,6 +13,7 @@ const settings = {
   jpegQuality: 80,
   pngCompressionLevel: 9,
   webpConversionEnabled: true,
+  convertAnimatedGifs: false,
 };
 
 function makeFakeStrapi(uploadService: Record<string, unknown>) {

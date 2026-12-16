@@ -50,6 +50,7 @@ export type PluginSettings = {
   jpegQuality: number;
   pngCompressionLevel: number;
   webpConversionEnabled: boolean;
+  convertAnimatedGifs: boolean;
 };
 
 /**

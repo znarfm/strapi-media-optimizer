@@ -76,6 +76,7 @@ export default () => ({
       jpegQuality: 80, // 1–100 (used in 'compress' mode)
       pngCompressionLevel: 9, // 0–9 (used in 'compress' mode)
       webpConversionEnabled: true, // false defaults to keeping originals
+      convertAnimatedGifs: false, // true enables animated GIF → WebP conversion
     },
   },
 });
@@ -91,6 +92,7 @@ export default () => ({
 | `jpegQuality`           | `1–100`                              | `80`       | JPEG quality in `compress` mode.                                          |
 | `pngCompressionLevel`   | `0–9`                                | `9`        | PNG compression level in `compress` mode.                                 |
 | `webpConversionEnabled` | `boolean`                            | `true`     | Master toggle for default optimization.                                   |
+| `convertAnimatedGifs`   | `boolean`                            | `false`    | Convert animated GIFs to animated WebP (off by default — CPU/RAM heavy).  |
 
 The plugin does not define its own upload size limit. It inherits Strapi's upload limit from `strapi::body` (`formidable.maxFileSize`) or `plugin::upload.sizeLimit`.
 
