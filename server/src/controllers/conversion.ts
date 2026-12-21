@@ -7,8 +7,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       const result = await strapi.plugin(PLUGIN_NAME).service('conversion').getStats();
       ctx.body = { data: result };
     } catch (e) {
+      strapi.log.error(`[${PLUGIN_NAME}] Conversion stats failed`, e);
       ctx.status = 500;
-      ctx.body = { error: { message: e instanceof Error ? e.message : 'Failed to get stats' } };
+      ctx.body = { error: { message: 'Failed to get stats' } };
     }
   },
 
@@ -28,8 +29,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         .listConvertibleFiles(page, pageSize, search, mime);
       ctx.body = { data: result };
     } catch (e) {
+      strapi.log.error(`[${PLUGIN_NAME}] Conversion file list failed`, e);
       ctx.status = 500;
-      ctx.body = { error: { message: e instanceof Error ? e.message : 'Failed to list files' } };
+      ctx.body = { error: { message: 'Failed to list files' } };
     }
   },
 
@@ -51,7 +53,13 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return;
     }
 
-    const ids = fileIds.map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    const ids = fileIds
+      .filter(
+        (v): v is number | string =>
+          typeof v === 'number' || (typeof v === 'string' && /^\d+$/.test(v.trim()))
+      )
+      .map((v) => Number(v))
+      .filter((n) => Number.isSafeInteger(n) && n > 0);
     if (ids.length === 0) {
       ctx.status = 400;
       ctx.body = { error: { message: 'fileIds must contain valid positive integers.' } };
@@ -81,8 +89,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         .convertBatch(ids, webpQuality, safeLosslessMimes);
       ctx.body = { data: result };
     } catch (e) {
+      strapi.log.error(`[${PLUGIN_NAME}] Conversion batch failed`, e);
       ctx.status = 500;
-      ctx.body = { error: { message: e instanceof Error ? e.message : 'Conversion failed' } };
+      ctx.body = { error: { message: 'Conversion failed' } };
     }
   },
 });

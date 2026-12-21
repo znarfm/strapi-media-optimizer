@@ -1113,6 +1113,7 @@ const MigrationPanel = () => {
           accessKeyId: delAccessKeyId.trim(),
           secretAccessKey: delSecretAccessKey.trim(),
           continuationToken: token,
+          confirmEmptyPrefix: !delPrefix.trim(),
         });
         totalDeleted += r.deleted;
         setDelTotalDeleted(totalDeleted);

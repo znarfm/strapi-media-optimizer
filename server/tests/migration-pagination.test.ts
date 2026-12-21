@@ -57,6 +57,75 @@ describe('local migration pagination', () => {
     };
     await ctrl.migrateBatch(legacyOffsetCtx);
     expect(legacyOffsetCtx.status).toBe(400);
+
+    const credUrlCtx: any = {
+      request: {
+        body: {
+          cursor: 0,
+          region: 'us-east-1',
+          bucket: 'my-bucket',
+          accessKeyId: 'AKIA',
+          secretAccessKey: 'SECRET',
+          baseUrl: 'https://user:pass@cdn.example.com',
+        },
+      },
+    };
+    await ctrl.migrateBatch(credUrlCtx);
+    expect(credUrlCtx.status).toBe(400);
+  });
+});
+
+describe('migration security guards', () => {
+  it('rejects unsafe URL schemes and only replaces leading prefix', async () => {
+    const update = vi.fn<() => Promise<unknown>>(async () => ({}));
+    const findPage = vi.fn<() => Promise<{ results: unknown[] }>>(async () => ({
+      results: [
+        {
+          id: 1,
+          url: '/uploads/old/img.png',
+          formats: {
+            thumbnail: { url: 'https://other.example/uploads/old/img.png' },
+          },
+        },
+      ],
+    }));
+    const strapi = { db: { query: () => ({ findPage, update }) } } as any;
+    const service = migrationServiceFactory({ strapi });
+
+    await expect(service.applyUrlReplace('/uploads/', 'javascript:alert(1)//')).rejects.toThrow(
+      /https:\/\/, http:\/\/, or a single \//i
+    );
+    await expect(service.applyUrlReplace('/uploads/', '//evil.example/')).rejects.toThrow(
+      /https:\/\/, http:\/\/, or a single \//i
+    );
+    await expect(
+      service.applyUrlReplace('/uploads/', 'https://user:pass@cdn.example/')
+    ).rejects.toThrow(/credentials/i);
+
+    const res = await service.applyUrlReplace('/uploads/', 'https://cdn.example/uploads/');
+    expect(res.updated).toBe(1);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 1 },
+      data: {
+        url: 'https://cdn.example/uploads/old/img.png',
+        formats: {
+          thumbnail: { url: 'https://other.example/uploads/old/img.png' },
+        },
+      },
+    });
+  });
+
+  it('requires confirmEmptyPrefix: true for whole-bucket S3 delete', async () => {
+    const service = migrationServiceFactory({ strapi: {} as any });
+    await expect(
+      service.deleteS3BatchByPrefix({
+        region: 'us-east-1',
+        bucket: 'my-bucket',
+        prefix: '   ',
+        accessKeyId: 'AKIA',
+        secretAccessKey: 'SECRET',
+      })
+    ).rejects.toThrow(/confirmEmptyPrefix/i);
   });
 });
 

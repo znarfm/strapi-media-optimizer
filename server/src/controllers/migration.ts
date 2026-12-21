@@ -162,6 +162,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       secretAccessKey?: string;
       continuationToken?: string;
       maxKeys?: number;
+      confirmEmptyPrefix?: boolean;
     };
     if (
       !body.region?.trim() ||
@@ -187,6 +188,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
           secretAccessKey: body.secretAccessKey,
           continuationToken: body.continuationToken,
           maxKeys: body.maxKeys,
+          confirmEmptyPrefix: body.confirmEmptyPrefix === true,
         });
       ctx.body = { data: result };
     } catch (e) {

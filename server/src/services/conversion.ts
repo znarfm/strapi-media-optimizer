@@ -5,7 +5,7 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import * as net from 'node:net';
 import * as path from 'node:path';
-import { FILE_MODEL_UID } from '../constants';
+import { FILE_MODEL_UID, PLUGIN_NAME } from '../constants';
 import { resolveUploadLimit } from '../middlewares/upload-size';
 import { getSharp } from '../host-sharp';
 
@@ -24,6 +24,7 @@ const CONVERTIBLE_MIMES = new Set([
 
 const REMOTE_FETCH_TIMEOUT_MS = 30_000;
 const MAX_REMOTE_REDIRECTS = 5;
+const SHARP_LIMIT_INPUT_PIXELS = 100_000_000;
 
 function isPrivateIPv4(ip: string): boolean {
   const parts = ip.split('.').map(Number);
@@ -102,6 +103,9 @@ function isPrivateOrReservedIp(address: string): boolean {
   }
   // Deprecated IPv4-compatible ::/96.
   if (leadingZeroBytes(12)) return true;
+  // Discard-only 100::/64.
+  if (bytes[0] === 0x01 && bytes[1] === 0x00 && bytes.slice(2, 8).every((b) => b === 0))
+    return true;
   // NAT64 64:ff9b::/96 embeds the destination IPv4 address in the last four bytes.
   if (
     bytes[0] === 0x00 &&
@@ -111,6 +115,17 @@ function isPrivateOrReservedIp(address: string): boolean {
     bytes.slice(4, 12).every((b) => b === 0)
   ) {
     return isPrivateIPv4(bytes.slice(12).join('.'));
+  }
+  // Local-use NAT64 64:ff9b:1::/48.
+  if (
+    bytes[0] === 0x00 &&
+    bytes[1] === 0x64 &&
+    bytes[2] === 0xff &&
+    bytes[3] === 0x9b &&
+    bytes[4] === 0x00 &&
+    bytes[5] === 0x01
+  ) {
+    return true;
   }
   // 6to4 2002::/16 embeds the destination IPv4 address in bytes 2-5.
   if (bytes[0] === 0x20 && bytes[1] === 0x02) {
@@ -122,10 +137,13 @@ function isPrivateOrReservedIp(address: string): boolean {
   if (bytes[0] === 0xfe && (bytes[1] & 0x80) === 0x80) return true;
   // Multicast ff00::/8.
   if (bytes[0] === 0xff) return true;
-  // Documentation 2001:db8::/32 and Teredo 2001:0::/32.
+  // Documentation 2001:db8::/32, Teredo 2001:0::/32, and ORCHID/ORCHIDv2 2001:10::/28, 2001:20::/28.
   if (bytes[0] === 0x20 && bytes[1] === 0x01) {
     if (bytes[2] === 0x0d && bytes[3] === 0xb8) return true;
     if (bytes[2] === 0x00 && bytes[3] === 0x00) return true;
+    if (bytes[2] === 0x00 && ((bytes[3] & 0xf0) === 0x10 || (bytes[3] & 0xf0) === 0x20)) {
+      return true;
+    }
   }
   return false;
 }
@@ -299,21 +317,55 @@ export async function downloadRemoteBuffer(url: string, maxBytes: number): Promi
   }
 }
 
+export async function readSafeLocalBuffer(
+  url: string,
+  publicDir: string,
+  maxBytes: number
+): Promise<Buffer> {
+  const uploadsRoot = path.resolve(publicDir, 'uploads');
+  const trimmed = url.startsWith('/') ? url.slice(1) : url;
+  if (!trimmed.startsWith('uploads/')) {
+    throw new Error('Invalid local file path');
+  }
+  const rel = trimmed.slice('uploads/'.length);
+  const candidate = path.resolve(uploadsRoot, rel);
+  if (!candidate.startsWith(uploadsRoot + path.sep)) {
+    throw new Error('Invalid local file path');
+  }
+  const linkStat = await fs.promises.lstat(candidate);
+  if (linkStat.isSymbolicLink() || !linkStat.isFile()) {
+    throw new Error('Invalid local file path');
+  }
+  const [realRoot, realTarget] = await Promise.all([
+    fs.promises.realpath(uploadsRoot),
+    fs.promises.realpath(candidate),
+  ]);
+  if (!realTarget.startsWith(realRoot + path.sep)) {
+    throw new Error('Invalid local file path');
+  }
+  if (linkStat.size > maxBytes) {
+    throw new Error('Local file exceeds maximum allowed size');
+  }
+  return fs.promises.readFile(realTarget);
+}
+
 async function downloadBuffer(
   url: string,
   publicDir: string,
   maxRemoteBytes: number
 ): Promise<Buffer> {
-  if (url.startsWith('http://') || url.startsWith('https://')) {
+  if (/^https?:\/\//i.test(url)) {
     return downloadRemoteBuffer(url, maxRemoteBytes);
   }
-  const rel = url.startsWith('/') ? url.slice(1) : url;
-  const baseDir = path.resolve(publicDir);
-  const targetPath = path.resolve(baseDir, rel);
-  if (!targetPath.startsWith(baseDir + path.sep)) {
-    throw new Error('Invalid local file path');
-  }
-  return fs.promises.readFile(targetPath);
+  return readSafeLocalBuffer(url, publicDir, maxRemoteBytes);
+}
+
+async function isAnimatedGifBuffer(strapi: Core.Strapi, buffer: Buffer): Promise<boolean> {
+  const metadata = await getSharp(strapi)(buffer, {
+    failOn: 'error',
+    limitInputPixels: SHARP_LIMIT_INPUT_PIXELS,
+  }).metadata();
+  return metadata.format === 'gif' && (metadata.pages ?? 1) > 1;
 }
 
 async function toWebPBuffer(
@@ -322,7 +374,11 @@ async function toWebPBuffer(
   quality: number,
   lossless = false
 ): Promise<Buffer> {
-  const pipeline = getSharp(strapi)(buffer, { failOn: 'error', animated: true })
+  const pipeline = getSharp(strapi)(buffer, {
+    failOn: 'error',
+    animated: true,
+    limitInputPixels: SHARP_LIMIT_INPUT_PIXELS,
+  })
     .rotate()
     .keepIccProfile();
   return lossless
@@ -414,6 +470,15 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
     const publicDir = getPublicDir();
     const maxRemoteBytes = resolveUploadLimit(strapi).bytes;
     const losslessSet = new Set(losslessMimes);
+    let convertAnimatedGifs = false;
+    try {
+      const settings = await strapi.plugin(PLUGIN_NAME).service('settings').get();
+      convertAnimatedGifs = Boolean(
+        (settings as { convertAnimatedGifs?: boolean }).convertAnimatedGifs
+      );
+    } catch {
+      convertAnimatedGifs = false;
+    }
 
     const records: Array<{
       id: number;
@@ -442,6 +507,13 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
       try {
         // Download and convert main file
         const origBuf = await downloadBuffer(record.url, publicDir, maxRemoteBytes);
+        if (
+          record.mime === 'image/gif' &&
+          !convertAnimatedGifs &&
+          (await isAnimatedGifBuffer(strapi, origBuf))
+        ) {
+          continue;
+        }
         const isLossless = losslessSet.has(record.mime);
         const webpBuf = await toWebPBuffer(strapi, origBuf, quality, isLossless);
 
