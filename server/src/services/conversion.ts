@@ -5,7 +5,7 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import * as net from 'node:net';
 import * as path from 'node:path';
-import { FILE_MODEL_UID, PLUGIN_NAME } from '../constants';
+import { FILE_MODEL_UID, PLUGIN_NAME, SHARP_LIMIT_INPUT_PIXELS } from '../constants';
 import { resolveUploadLimit } from '../middlewares/upload-size';
 import { getSharp } from '../host-sharp';
 
@@ -24,7 +24,6 @@ const CONVERTIBLE_MIMES = new Set([
 
 const REMOTE_FETCH_TIMEOUT_MS = 30_000;
 const MAX_REMOTE_REDIRECTS = 5;
-const SHARP_LIMIT_INPUT_PIXELS = 100_000_000;
 
 function isPrivateIPv4(ip: string): boolean {
   const parts = ip.split('.').map(Number);

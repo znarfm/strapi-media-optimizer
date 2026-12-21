@@ -54,45 +54,14 @@ function parseFiniteNumber(value: unknown): number | null {
   return null;
 }
 
-function clampQuality(q: unknown, fallback = DEFAULTS.webpQuality): number {
-  const n = parseFiniteNumber(q);
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const n = parseFiniteNumber(value);
   if (n === null) return fallback;
-  return Math.min(
-    SETTINGS_LIMITS.maxWebpQuality,
-    Math.max(SETTINGS_LIMITS.minWebpQuality, Math.round(n))
-  );
+  return Math.min(max, Math.max(min, Math.round(n)));
 }
 
-function clampJpegQuality(q: unknown, fallback = DEFAULTS.jpegQuality): number {
-  const n = parseFiniteNumber(q);
-  if (n === null) return fallback;
-  return Math.min(
-    SETTINGS_LIMITS.maxJpegQuality,
-    Math.max(SETTINGS_LIMITS.minJpegQuality, Math.round(n))
-  );
-}
-
-function clampPngCompression(level: unknown, fallback = DEFAULTS.pngCompressionLevel): number {
-  const n = parseFiniteNumber(level);
-  if (n === null) return fallback;
-  return Math.min(
-    SETTINGS_LIMITS.maxPngCompressionLevel,
-    Math.max(SETTINGS_LIMITS.minPngCompressionLevel, Math.round(n))
-  );
-}
-
-function normaliseChoice(choice: unknown, fallback: OptimizationChoice): OptimizationChoice {
-  if (typeof choice === 'string' && OPTIMIZATION_CHOICES.includes(choice as OptimizationChoice)) {
-    return choice as OptimizationChoice;
-  }
-  return fallback;
-}
-
-function normaliseMode(mode: unknown, fallback: OptimizationMode): OptimizationMode {
-  if (typeof mode === 'string' && OPTIMIZATION_MODES.includes(mode as OptimizationMode)) {
-    return mode as OptimizationMode;
-  }
-  return fallback;
+function normaliseEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && allowed.includes(value as T) ? (value as T) : fallback;
 }
 
 export default ({ strapi }: { strapi: Core.Strapi }) => {
@@ -113,24 +82,35 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
         : (configDefaults.defaultChoice ?? DEFAULTS.defaultChoice);
 
     return {
-      defaultChoice: normaliseChoice(
+      defaultChoice: normaliseEnum(
         stored?.defaultChoice ?? configDefaults.defaultChoice,
+        OPTIMIZATION_CHOICES,
         derivedDefaultChoice
       ),
-      defaultMode: normaliseMode(
+      defaultMode: normaliseEnum(
         stored?.defaultMode ?? configDefaults.defaultMode,
+        OPTIMIZATION_MODES,
         DEFAULTS.defaultMode
       ),
-      webpQuality: clampQuality(
-        stored?.webpQuality ?? configDefaults.webpQuality ?? DEFAULTS.webpQuality
+      webpQuality: clampInt(
+        stored?.webpQuality ?? configDefaults.webpQuality ?? DEFAULTS.webpQuality,
+        SETTINGS_LIMITS.minWebpQuality,
+        SETTINGS_LIMITS.maxWebpQuality,
+        DEFAULTS.webpQuality
       ),
-      jpegQuality: clampJpegQuality(
-        stored?.jpegQuality ?? configDefaults.jpegQuality ?? DEFAULTS.jpegQuality
+      jpegQuality: clampInt(
+        stored?.jpegQuality ?? configDefaults.jpegQuality ?? DEFAULTS.jpegQuality,
+        SETTINGS_LIMITS.minJpegQuality,
+        SETTINGS_LIMITS.maxJpegQuality,
+        DEFAULTS.jpegQuality
       ),
-      pngCompressionLevel: clampPngCompression(
+      pngCompressionLevel: clampInt(
         stored?.pngCompressionLevel ??
           configDefaults.pngCompressionLevel ??
-          DEFAULTS.pngCompressionLevel
+          DEFAULTS.pngCompressionLevel,
+        SETTINGS_LIMITS.minPngCompressionLevel,
+        SETTINGS_LIMITS.maxPngCompressionLevel,
+        DEFAULTS.pngCompressionLevel
       ),
       webpConversionEnabled,
       convertAnimatedGifs:
@@ -146,7 +126,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
       const current = await get();
       let defaultChoice =
         partial.defaultChoice !== undefined
-          ? normaliseChoice(partial.defaultChoice, current.defaultChoice)
+          ? normaliseEnum(partial.defaultChoice, OPTIMIZATION_CHOICES, current.defaultChoice)
           : current.defaultChoice;
       let webpConversionEnabled =
         partial.webpConversionEnabled !== undefined
@@ -170,19 +150,34 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
         defaultChoice,
         defaultMode:
           partial.defaultMode !== undefined
-            ? normaliseMode(partial.defaultMode, current.defaultMode)
+            ? normaliseEnum(partial.defaultMode, OPTIMIZATION_MODES, current.defaultMode)
             : current.defaultMode,
         webpQuality:
           partial.webpQuality !== undefined
-            ? clampQuality(partial.webpQuality, current.webpQuality)
+            ? clampInt(
+                partial.webpQuality,
+                SETTINGS_LIMITS.minWebpQuality,
+                SETTINGS_LIMITS.maxWebpQuality,
+                current.webpQuality
+              )
             : current.webpQuality,
         jpegQuality:
           partial.jpegQuality !== undefined
-            ? clampJpegQuality(partial.jpegQuality, current.jpegQuality)
+            ? clampInt(
+                partial.jpegQuality,
+                SETTINGS_LIMITS.minJpegQuality,
+                SETTINGS_LIMITS.maxJpegQuality,
+                current.jpegQuality
+              )
             : current.jpegQuality,
         pngCompressionLevel:
           partial.pngCompressionLevel !== undefined
-            ? clampPngCompression(partial.pngCompressionLevel, current.pngCompressionLevel)
+            ? clampInt(
+                partial.pngCompressionLevel,
+                SETTINGS_LIMITS.minPngCompressionLevel,
+                SETTINGS_LIMITS.maxPngCompressionLevel,
+                current.pngCompressionLevel
+              )
             : current.pngCompressionLevel,
         webpConversionEnabled,
         convertAnimatedGifs:

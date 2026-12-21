@@ -1,6 +1,8 @@
 import React from 'react';
 import { Field, Grid, TextInput } from '@strapi/design-system';
 import { useIntl } from 'react-intl';
+import { computeResizePatch } from '../utils/optimizationFields';
+
 import { getTranslationKey, type OptimizationSettings } from '../pluginId';
 
 interface OptimizationResizeFieldsProps {
@@ -25,42 +27,9 @@ export const OptimizationResizeFields = ({
   const aspectRatio =
     sourceWidth && sourceHeight && sourceHeight > 0 ? sourceWidth / sourceHeight : null;
 
-  const handleWidthChange = (rawValue: string) => {
-    if (rawValue.trim() === '') {
-      onChange(aspectRatio ? { maxWidth: 0, maxHeight: 0 } : { maxWidth: 0 });
-      return;
-    }
-
-    const nextWidth = Math.max(1, Number(rawValue) || 1);
-
-    if (!aspectRatio) {
-      onChange({ maxWidth: nextWidth });
-      return;
-    }
-
-    onChange({
-      maxWidth: nextWidth,
-      maxHeight: Math.max(1, Math.round(nextWidth / aspectRatio)),
-    });
-  };
-
-  const handleHeightChange = (rawValue: string) => {
-    if (rawValue.trim() === '') {
-      onChange(aspectRatio ? { maxWidth: 0, maxHeight: 0 } : { maxHeight: 0 });
-      return;
-    }
-
-    const nextHeight = Math.max(1, Number(rawValue) || 1);
-
-    if (!aspectRatio) {
-      onChange({ maxHeight: nextHeight });
-      return;
-    }
-
-    onChange({
-      maxHeight: nextHeight,
-      maxWidth: Math.max(1, Math.round(nextHeight * aspectRatio)),
-    });
+  const handleChange = (dimension: 'width' | 'height', rawValue: string) => {
+    const parsed = rawValue.trim() === '' ? undefined : Number(rawValue);
+    onChange(computeResizePatch(dimension, parsed, aspectRatio));
   };
 
   return (
@@ -77,7 +46,9 @@ export const OptimizationResizeFields = ({
             type="number"
             min={1}
             value={value.maxWidth || ''}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleWidthChange(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              handleChange('width', e.target.value)
+            }
             disabled={disabled}
           />
         </Field.Root>
@@ -96,7 +67,7 @@ export const OptimizationResizeFields = ({
             min={1}
             value={value.maxHeight || ''}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-              handleHeightChange(e.target.value)
+              handleChange('height', e.target.value)
             }
             disabled={disabled}
           />
