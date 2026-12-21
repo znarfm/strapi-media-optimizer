@@ -2,7 +2,12 @@ import { stat, writeFile } from 'fs/promises';
 import path from 'path';
 import { getSharp } from '../host-sharp';
 import type { Core } from '@strapi/strapi';
-import { PLUGIN_NAME, type OptimizationMode, type OptimizationSettings } from '../constants';
+import {
+  PLUGIN_NAME,
+  SHARP_LIMIT_INPUT_PIXELS,
+  type OptimizationMode,
+  type OptimizationSettings,
+} from '../constants';
 import type { PluginSettings } from '../services/settings';
 import {
   TYPE_SNIFF_BYTES,
@@ -23,7 +28,6 @@ import { UploadRejectedError } from './upload-rejection';
 export type { UploadFile };
 
 const LOG_PREFIX = `[${PLUGIN_NAME}]`;
-const SHARP_LIMIT_INPUT_PIXELS = 100_000_000;
 
 const IMAGE_MIME_TYPES = [
   'image/jpeg',
@@ -132,21 +136,6 @@ export function isStrapiMultipartUpload(ctx: {
   const raw = (ctx.path || '').toLowerCase();
   const p = raw.replace(/\/+$/, '') || raw;
   return UPLOAD_ENDPOINT.test(p) || p.includes('/plugins/upload');
-}
-
-export async function convertRasterUploadToWebP(
-  strapi: Core.Strapi,
-  file: UploadFile,
-  webpQuality: number
-) {
-  await optimizeRasterUpload(strapi, file, 'webp', {
-    mode: 'webp',
-    webpQuality,
-    jpegQuality: 80,
-    pngCompressionLevel: 9,
-    maxWidth: 0,
-    maxHeight: 0,
-  });
 }
 
 function isHeicHeifFile(file: UploadFile): boolean {

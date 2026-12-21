@@ -19,7 +19,7 @@ import { AssetOptimizationLabel } from './AssetOptimizationLabel';
 import { OptimizationChoicePicker } from './OptimizationChoicePicker';
 import { OptimizationCustomForm } from './OptimizationCustomForm';
 import { getTranslationKey, type OptimizationChoice, type OptimizationMode } from '../pluginId';
-import { getQualityFieldsForMode } from '../utils/optimizationFields';
+import { computeResizePatch, getQualityFieldsForMode } from '../utils/optimizationFields';
 import {
   cancelStagedUpload,
   closeAssetEditor,
@@ -71,41 +71,11 @@ const StagedCardControls = ({ entry }: { entry: StagedUploadFile }) => {
     entry.width && entry.height && entry.height > 0 ? entry.width / entry.height : null;
 
   const handleWidthChange = (nextWidth: number | undefined) => {
-    if (nextWidth === undefined || Number.isNaN(nextWidth) || nextWidth <= 0) {
-      updateAssetCustomDirect(
-        entry.assetId,
-        aspectRatio ? { maxWidth: 0, maxHeight: 0 } : { maxWidth: 0 }
-      );
-      return;
-    }
-    const w = Math.max(1, nextWidth);
-    if (!aspectRatio) {
-      updateAssetCustomDirect(entry.assetId, { maxWidth: w });
-      return;
-    }
-    updateAssetCustomDirect(entry.assetId, {
-      maxWidth: w,
-      maxHeight: Math.max(1, Math.round(w / aspectRatio)),
-    });
+    updateAssetCustomDirect(entry.assetId, computeResizePatch('width', nextWidth, aspectRatio));
   };
 
   const handleHeightChange = (nextHeight: number | undefined) => {
-    if (nextHeight === undefined || Number.isNaN(nextHeight) || nextHeight <= 0) {
-      updateAssetCustomDirect(
-        entry.assetId,
-        aspectRatio ? { maxWidth: 0, maxHeight: 0 } : { maxHeight: 0 }
-      );
-      return;
-    }
-    const h = Math.max(1, nextHeight);
-    if (!aspectRatio) {
-      updateAssetCustomDirect(entry.assetId, { maxHeight: h });
-      return;
-    }
-    updateAssetCustomDirect(entry.assetId, {
-      maxHeight: h,
-      maxWidth: Math.max(1, Math.round(h * aspectRatio)),
-    });
+    updateAssetCustomDirect(entry.assetId, computeResizePatch('height', nextHeight, aspectRatio));
   };
 
   const globalSummary =

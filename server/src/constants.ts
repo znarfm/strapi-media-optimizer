@@ -1,6 +1,7 @@
 export const PLUGIN_NAME = 'media-optimizer' as const;
 export const SETTINGS_STORE_KEY = 'settings' as const;
 export const FILE_MODEL_UID = 'plugin::upload.file' as const;
+export const SHARP_LIMIT_INPUT_PIXELS = 100_000_000;
 
 export type OptimizationChoice = 'original' | 'global' | 'custom';
 export type OptimizationMode = 'webp' | 'compress';

@@ -31,21 +31,48 @@ function s3ContextFromBody(body: S3Body) {
   };
 }
 
+function readUrlPrefixPair(ctx: any): [string, string] | null {
+  const { oldUrlPrefix, newUrlPrefix } = (ctx.request.body ?? {}) as {
+    oldUrlPrefix?: string;
+    newUrlPrefix?: string;
+  };
+  const oldP = (oldUrlPrefix ?? '').trim();
+  const newP = (newUrlPrefix ?? '').trim();
+  if (!oldP || !newP) {
+    ctx.status = 400;
+    ctx.body = {
+      error: { message: 'Old URL prefix and new URL prefix are required and cannot be blank.' },
+    };
+    return null;
+  }
+  return [oldP, newP];
+}
+
+function hasRequiredSourceS3Fields(ctx: any, ctxS3: ReturnType<typeof s3ContextFromBody>): boolean {
+  if (
+    !ctxS3.region?.trim() ||
+    !ctxS3.sourceBucket?.trim() ||
+    !ctxS3.destBucket?.trim() ||
+    !ctxS3.sourceAccessKeyId?.trim() ||
+    !ctxS3.sourceSecretAccessKey?.trim()
+  ) {
+    ctx.status = 400;
+    ctx.body = {
+      error: {
+        message:
+          'Region, source bucket, destination bucket, source access key ID, and source secret access key are required.',
+      },
+    };
+    return false;
+  }
+  return true;
+}
+
 export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async preview(ctx: any) {
-    const { oldUrlPrefix, newUrlPrefix } = (ctx.request.body ?? {}) as {
-      oldUrlPrefix?: string;
-      newUrlPrefix?: string;
-    };
-    const oldP = (oldUrlPrefix ?? '').trim();
-    const newP = (newUrlPrefix ?? '').trim();
-    if (!oldP || !newP) {
-      ctx.status = 400;
-      ctx.body = {
-        error: { message: 'Old URL prefix and new URL prefix are required and cannot be blank.' },
-      };
-      return;
-    }
+    const pair = readUrlPrefixPair(ctx);
+    if (!pair) return;
+    const [oldP, newP] = pair;
     try {
       const result = await strapi
         .plugin(PLUGIN_NAME)
@@ -61,19 +88,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async replaceUrls(ctx: any) {
-    const { oldUrlPrefix, newUrlPrefix } = (ctx.request.body ?? {}) as {
-      oldUrlPrefix?: string;
-      newUrlPrefix?: string;
-    };
-    const oldP = (oldUrlPrefix ?? '').trim();
-    const newP = (newUrlPrefix ?? '').trim();
-    if (!oldP || !newP) {
-      ctx.status = 400;
-      ctx.body = {
-        error: { message: 'Old URL prefix and new URL prefix are required and cannot be blank.' },
-      };
-      return;
-    }
+    const pair = readUrlPrefixPair(ctx);
+    if (!pair) return;
+    const [oldP, newP] = pair;
     try {
       const result = await strapi
         .plugin(PLUGIN_NAME)
@@ -91,22 +108,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async s3TestConnection(ctx: any) {
     const body = (ctx.request.body ?? {}) as S3Body;
     const ctxS3 = s3ContextFromBody(body);
-    if (
-      !ctxS3.region?.trim() ||
-      !ctxS3.sourceBucket?.trim() ||
-      !ctxS3.destBucket?.trim() ||
-      !ctxS3.sourceAccessKeyId?.trim() ||
-      !ctxS3.sourceSecretAccessKey?.trim()
-    ) {
-      ctx.status = 400;
-      ctx.body = {
-        error: {
-          message:
-            'Region, source bucket, destination bucket, source access key ID, and source secret access key are required.',
-        },
-      };
-      return;
-    }
+    if (!hasRequiredSourceS3Fields(ctx, ctxS3)) return;
     try {
       const result = await strapi.plugin(PLUGIN_NAME).service('migration').testS3Connection(ctxS3);
       ctx.body = { data: result };
@@ -121,22 +123,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async s3CopyBatch(ctx: any) {
     const body = (ctx.request.body ?? {}) as S3Body;
     const ctxS3 = s3ContextFromBody(body);
-    if (
-      !ctxS3.region?.trim() ||
-      !ctxS3.sourceBucket?.trim() ||
-      !ctxS3.destBucket?.trim() ||
-      !ctxS3.sourceAccessKeyId?.trim() ||
-      !ctxS3.sourceSecretAccessKey?.trim()
-    ) {
-      ctx.status = 400;
-      ctx.body = {
-        error: {
-          message:
-            'Region, source bucket, destination bucket, source access key ID, and source secret access key are required.',
-        },
-      };
-      return;
-    }
+    if (!hasRequiredSourceS3Fields(ctx, ctxS3)) return;
     try {
       const result = await strapi
         .plugin(PLUGIN_NAME)

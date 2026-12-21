@@ -107,43 +107,40 @@ export async function getSettings(): Promise<{
   }
 }
 
-export async function putSettings(payload: Partial<PluginSettings>): Promise<PluginSettings> {
-  const { put } = getFetchClient();
+async function requestData<T>(
+  call: (client: ReturnType<typeof getFetchClient>) => Promise<{ data: unknown }>,
+  invalidMessage: string
+): Promise<T> {
+  const client = getFetchClient();
   try {
-    const { data } = await put(`${basePath()}/settings`, payload);
-    const body = data as { data?: PluginSettings };
-    if (!body?.data) throw new Error('Invalid settings response');
+    const { data } = await call(client);
+    const body = data as { data?: T };
+    if (!body?.data) throw new Error(invalidMessage);
     return body.data;
   } catch (e) {
     throw new Error(unwrapError(e));
   }
+}
+
+export async function putSettings(payload: Partial<PluginSettings>): Promise<PluginSettings> {
+  return requestData(
+    ({ put }) => put(`${basePath()}/settings`, payload),
+    'Invalid settings response'
+  );
 }
 
 export async function postMigrationPreview(oldUrlPrefix: string, newUrlPrefix: string) {
-  const { post } = getFetchClient();
-  try {
-    const { data } = await post(`${basePath()}/migration/preview`, { oldUrlPrefix, newUrlPrefix });
-    const body = data as { data?: { matchCount: number; samples: string[] } };
-    if (!body?.data) throw new Error('Invalid preview response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<{ matchCount: number; samples: string[] }>(
+    ({ post }) => post(`${basePath()}/migration/preview`, { oldUrlPrefix, newUrlPrefix }),
+    'Invalid preview response'
+  );
 }
 
 export async function postMigrationReplaceUrls(oldUrlPrefix: string, newUrlPrefix: string) {
-  const { post } = getFetchClient();
-  try {
-    const { data } = await post(`${basePath()}/migration/replace-urls`, {
-      oldUrlPrefix,
-      newUrlPrefix,
-    });
-    const body = data as { data?: { updated: number; previewMatchCount: number } };
-    if (!body?.data) throw new Error('Invalid replace response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<{ updated: number; previewMatchCount: number }>(
+    ({ post }) => post(`${basePath()}/migration/replace-urls`, { oldUrlPrefix, newUrlPrefix }),
+    'Invalid replace response'
+  );
 }
 
 export type S3TestConnectionResult = {
@@ -154,35 +151,23 @@ export type S3TestConnectionResult = {
 };
 
 export async function postS3TestConnection(payload: Record<string, unknown>) {
-  const { post } = getFetchClient();
-  try {
-    const { data } = await post(`${basePath()}/migration/s3-test-connection`, payload);
-    const body = data as { data?: S3TestConnectionResult };
-    if (!body?.data) throw new Error('Invalid S3 test response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<S3TestConnectionResult>(
+    ({ post }) => post(`${basePath()}/migration/s3-test-connection`, payload),
+    'Invalid S3 test response'
+  );
 }
 
 export async function postS3CopyBatch(payload: Record<string, unknown>) {
-  const { post } = getFetchClient();
-  try {
-    const { data } = await post(`${basePath()}/migration/s3-copy-batch`, payload);
-    const body = data as {
-      data?: {
-        copiedKeys: string[];
-        skippedKeys?: string[];
-        nextContinuationToken?: string;
-        done: boolean;
-        listed: number;
-      };
-    };
-    if (!body?.data) throw new Error('Invalid S3 copy response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<{
+    copiedKeys: string[];
+    skippedKeys?: string[];
+    nextContinuationToken?: string;
+    done: boolean;
+    listed: number;
+  }>(
+    ({ post }) => post(`${basePath()}/migration/s3-copy-batch`, payload),
+    'Invalid S3 copy response'
+  );
 }
 
 export type S3DeleteBatchResult = {
@@ -193,15 +178,10 @@ export type S3DeleteBatchResult = {
 };
 
 export async function postS3DeleteBatch(payload: Record<string, unknown>) {
-  const { post } = getFetchClient();
-  try {
-    const { data } = await post(`${basePath()}/migration/s3-delete-batch`, payload);
-    const body = data as { data?: S3DeleteBatchResult };
-    if (!body?.data) throw new Error('Invalid S3 delete response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<S3DeleteBatchResult>(
+    ({ post }) => post(`${basePath()}/migration/s3-delete-batch`, payload),
+    'Invalid S3 delete response'
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -222,15 +202,10 @@ export type LocalMigrationBatchResult = {
 };
 
 export async function getLocalMigrationStats(): Promise<LocalMigrationStats> {
-  const { get } = getFetchClient();
-  try {
-    const { data } = await get(`${basePath()}/local-migration/stats`);
-    const body = data as { data?: LocalMigrationStats };
-    if (!body?.data) throw new Error('Invalid stats response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<LocalMigrationStats>(
+    ({ get }) => get(`${basePath()}/local-migration/stats`),
+    'Invalid stats response'
+  );
 }
 
 export async function postLocalMigrationTestConnection(payload: {
@@ -239,15 +214,10 @@ export async function postLocalMigrationTestConnection(payload: {
   accessKeyId: string;
   secretAccessKey: string;
 }): Promise<{ ok: boolean; message: string }> {
-  const { post } = getFetchClient();
-  try {
-    const { data } = await post(`${basePath()}/local-migration/test-connection`, payload);
-    const body = data as { data?: { ok: boolean; message: string } };
-    if (!body?.data) throw new Error('Invalid response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<{ ok: boolean; message: string }>(
+    ({ post }) => post(`${basePath()}/local-migration/test-connection`, payload),
+    'Invalid response'
+  );
 }
 
 export async function postLocalMigrationBatch(payload: {
@@ -263,15 +233,10 @@ export async function postLocalMigrationBatch(payload: {
   deleteLocal: boolean;
   provider: string;
 }): Promise<LocalMigrationBatchResult> {
-  const { post } = getFetchClient();
-  try {
-    const { data } = await post(`${basePath()}/local-migration/migrate-batch`, payload);
-    const body = data as { data?: LocalMigrationBatchResult };
-    if (!body?.data) throw new Error('Invalid migration response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<LocalMigrationBatchResult>(
+    ({ post }) => post(`${basePath()}/local-migration/migrate-batch`, payload),
+    'Invalid migration response'
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -316,15 +281,10 @@ export type ConversionBatchResult = {
 };
 
 export async function getConversionStats(): Promise<ConversionStats> {
-  const { get } = getFetchClient();
-  try {
-    const { data } = await get(`${basePath()}/conversion/stats`);
-    const body = data as { data?: ConversionStats };
-    if (!body?.data) throw new Error('Invalid stats response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<ConversionStats>(
+    ({ get }) => get(`${basePath()}/conversion/stats`),
+    'Invalid stats response'
+  );
 }
 
 export async function getConversionFiles(
@@ -333,18 +293,13 @@ export async function getConversionFiles(
   search?: string,
   mime?: string
 ): Promise<ConversionFileList> {
-  const { get } = getFetchClient();
-  try {
-    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-    if (search?.trim()) params.set('search', search.trim());
-    if (mime) params.set('mime', mime);
-    const { data } = await get(`${basePath()}/conversion/files?${params.toString()}`);
-    const body = data as { data?: ConversionFileList };
-    if (!body?.data) throw new Error('Invalid file list response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (search?.trim()) params.set('search', search.trim());
+  if (mime) params.set('mime', mime);
+  return requestData<ConversionFileList>(
+    ({ get }) => get(`${basePath()}/conversion/files?${params.toString()}`),
+    'Invalid file list response'
+  );
 }
 
 export async function postConversionBatch(payload: {
@@ -352,13 +307,8 @@ export async function postConversionBatch(payload: {
   quality: number;
   losslessMimes?: string[];
 }): Promise<ConversionBatchResult> {
-  const { post } = getFetchClient();
-  try {
-    const { data } = await post(`${basePath()}/conversion/convert-batch`, payload);
-    const body = data as { data?: ConversionBatchResult };
-    if (!body?.data) throw new Error('Invalid conversion response');
-    return body.data;
-  } catch (e) {
-    throw new Error(unwrapError(e));
-  }
+  return requestData<ConversionBatchResult>(
+    ({ post }) => post(`${basePath()}/conversion/convert-batch`, payload),
+    'Invalid conversion response'
+  );
 }
