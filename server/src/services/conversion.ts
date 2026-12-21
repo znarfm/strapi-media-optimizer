@@ -5,7 +5,7 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import * as net from 'node:net';
 import * as path from 'node:path';
-import { FILE_MODEL_UID } from '../constants';
+import { FILE_MODEL_UID, PLUGIN_NAME } from '../constants';
 import { resolveUploadLimit } from '../middlewares/upload-size';
 import { getSharp } from '../host-sharp';
 
@@ -360,6 +360,14 @@ async function downloadBuffer(
   return readSafeLocalBuffer(url, publicDir, maxRemoteBytes);
 }
 
+async function isAnimatedGifBuffer(strapi: Core.Strapi, buffer: Buffer): Promise<boolean> {
+  const metadata = await getSharp(strapi)(buffer, {
+    failOn: 'error',
+    limitInputPixels: SHARP_LIMIT_INPUT_PIXELS,
+  }).metadata();
+  return metadata.format === 'gif' && (metadata.pages ?? 1) > 1;
+}
+
 async function toWebPBuffer(
   strapi: Core.Strapi,
   buffer: Buffer,
@@ -462,6 +470,15 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
     const publicDir = getPublicDir();
     const maxRemoteBytes = resolveUploadLimit(strapi).bytes;
     const losslessSet = new Set(losslessMimes);
+    let convertAnimatedGifs = false;
+    try {
+      const settings = await strapi.plugin(PLUGIN_NAME).service('settings').get();
+      convertAnimatedGifs = Boolean(
+        (settings as { convertAnimatedGifs?: boolean }).convertAnimatedGifs
+      );
+    } catch {
+      convertAnimatedGifs = false;
+    }
 
     const records: Array<{
       id: number;
@@ -490,6 +507,13 @@ export default ({ strapi }: { strapi: Core.Strapi }) => {
       try {
         // Download and convert main file
         const origBuf = await downloadBuffer(record.url, publicDir, maxRemoteBytes);
+        if (
+          record.mime === 'image/gif' &&
+          !convertAnimatedGifs &&
+          (await isAnimatedGifBuffer(strapi, origBuf))
+        ) {
+          continue;
+        }
         const isLossless = losslessSet.has(record.mime);
         const webpBuf = await toWebPBuffer(strapi, origBuf, quality, isLossless);
 

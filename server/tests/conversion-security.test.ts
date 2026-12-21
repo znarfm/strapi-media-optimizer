@@ -11,6 +11,8 @@ import {
   readSafeLocalBuffer,
   resolveSafeRemoteUrl,
 } from '../src/services/conversion';
+import conversionServiceFactory from '../src/services/conversion';
+import * as hostSharp from '../src/host-sharp';
 import { resolveSafeUploadPath } from '../src/services/local-migration';
 import conversionControllerFactory from '../src/controllers/conversion';
 
@@ -203,6 +205,77 @@ describe('local upload path safety', () => {
       expect(await resolveSafeUploadPath(publicDir, 'ok.png')).toEqual({
         path: await fs.realpath(okFile),
       });
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('batch conversion animated GIF handling', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('skips animated GIFs when convertAnimatedGifs is false and converts when true', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'mo-gif-'));
+    try {
+      const publicDir = path.join(tmp, 'public');
+      const uploadsDir = path.join(publicDir, 'uploads');
+      await fs.mkdir(uploadsDir, { recursive: true });
+      await fs.writeFile(path.join(uploadsDir, 'anim.gif'), Buffer.from('GIF89a'));
+
+      const fakeSharp = vi.fn<() => unknown>(() => {
+        const chain = {
+          metadata: async () => ({ format: 'gif', pages: 3 }),
+          rotate: () => chain,
+          keepIccProfile: () => chain,
+          webp: () => chain,
+          toBuffer: async () => Buffer.from('RIFFWEBPVP8 '),
+        };
+        return chain;
+      });
+      vi.spyOn(hostSharp, 'getSharp').mockReturnValue(fakeSharp as any);
+
+      const upload = vi.fn<(f: any) => Promise<void>>(async (f) => {
+        f.url = `/uploads/${f.name}`;
+      });
+      const del = vi.fn<() => Promise<void>>(async () => {});
+      const update = vi.fn<() => Promise<unknown>>(async () => ({}));
+      const findMany = vi.fn<() => Promise<unknown[]>>(async () => [
+        {
+          id: 10,
+          name: 'anim.gif',
+          url: '/uploads/anim.gif',
+          mime: 'image/gif',
+          size: 50,
+          ext: '.gif',
+          hash: 'anim',
+          formats: null,
+        },
+      ]);
+
+      let convertAnimatedGifs = false;
+      const strapi = {
+        dirs: { static: { public: publicDir } },
+        config: { get: () => undefined },
+        db: { query: () => ({ findMany, update }) },
+        plugin: (name: string) =>
+          name === 'upload'
+            ? { provider: { upload, delete: del } }
+            : { service: () => ({ get: async () => ({ convertAnimatedGifs }) }) },
+      } as any;
+
+      const service = conversionServiceFactory({ strapi });
+      const skippedRes = await service.convertBatch([10], 80);
+      expect(skippedRes.converted).toBe(0);
+      expect(skippedRes.failed).toBe(0);
+      expect(upload).not.toHaveBeenCalled();
+
+      convertAnimatedGifs = true;
+      const convertedRes = await service.convertBatch([10], 80);
+      expect(convertedRes.converted).toBe(1);
+      expect(convertedRes.failed).toBe(0);
+      expect(upload).toHaveBeenCalledTimes(1);
     } finally {
       await fs.rm(tmp, { recursive: true, force: true });
     }
