@@ -242,14 +242,48 @@ export type CopyBatchInput = S3ClientsContext & {
   maxKeys?: number;
 };
 
+function validateNewUrlPrefix(newPrefix: string): void {
+  const trimmed = newPrefix.trim();
+  if (!trimmed) {
+    throw new Error('newPrefix is required');
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      throw new Error('newPrefix must be a valid http://, https://, or relative / URL prefix');
+    }
+    if (parsed.username || parsed.password) {
+      throw new Error('newPrefix must not contain embedded credentials');
+    }
+    return;
+  }
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return;
+  }
+  throw new Error('newPrefix must start with https://, http://, or a single /');
+}
+
 function replaceUrlInString(
   url: string | null | undefined,
   oldP: string,
   newP: string
 ): string | null | undefined {
   if (url == null) return url;
-  if (!url.includes(oldP)) return url;
-  return url.split(oldP).join(newP);
+  if (!url.startsWith(oldP)) return url;
+  return `${newP}${url.slice(oldP.length)}`;
+}
+
+function formatsContainPrefix(formats: unknown, oldP: string): boolean {
+  if (!formats || typeof formats !== 'object') return false;
+  for (const v of Object.values(formats as Record<string, unknown>)) {
+    if (!v || typeof v !== 'object') continue;
+    const f = v as Record<string, unknown>;
+    if (typeof f.url === 'string' && f.url.startsWith(oldP)) return true;
+    if (typeof f.previewUrl === 'string' && f.previewUrl.startsWith(oldP)) return true;
+  }
+  return false;
 }
 
 function deepReplaceUrlsInFormats(formats: unknown, oldP: string, newP: string): unknown {
@@ -274,6 +308,7 @@ async function runPreviewUrlReplace(strapi: Core.Strapi, oldPrefix: string, newP
   if (!oldPrefix?.trim() || !newPrefix?.trim()) {
     throw new Error('oldPrefix and newPrefix are required');
   }
+  validateNewUrlPrefix(newPrefix);
   const pageSize = 100;
   let page = 1;
   let matchCount = 0;
@@ -290,10 +325,7 @@ async function runPreviewUrlReplace(strapi: Core.Strapi, oldPrefix: string, newP
     for (const row of batch) {
       const u = (row as { url?: string }).url || '';
       const formats = (row as { formats?: unknown }).formats;
-      let hit = u.includes(oldPrefix);
-      if (!hit && formats && typeof formats === 'object') {
-        hit = JSON.stringify(formats).includes(oldPrefix);
-      }
+      const hit = u.startsWith(oldPrefix) || formatsContainPrefix(formats, oldPrefix);
       if (hit) {
         matchCount++;
         if (samples.length < 5 && u) samples.push(u);
@@ -335,9 +367,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         const rec = row as { id: number | string; url?: string; formats?: unknown };
         const u = rec.url || '';
         const formats = rec.formats;
-        const needs =
-          u.includes(oldPrefix) ||
-          (formats && typeof formats === 'object' && JSON.stringify(formats).includes(oldPrefix));
+        const needs = u.startsWith(oldPrefix) || formatsContainPrefix(formats, oldPrefix);
         if (!needs) continue;
 
         const nextUrl = replaceUrlInString(u, oldPrefix, newPrefix) || u;
@@ -617,12 +647,18 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     secretAccessKey: string;
     continuationToken?: string;
     maxKeys?: number;
+    confirmEmptyPrefix?: boolean;
   }) {
     const rawMaxKeys = Number(input.maxKeys);
     const maxKeys = Number.isFinite(rawMaxKeys)
       ? Math.min(1000, Math.max(1, Math.trunc(rawMaxKeys)))
       : 200;
     const normPrefix = normalizePrefix(input.prefix || '');
+    if (!normPrefix && input.confirmEmptyPrefix !== true) {
+      throw new Error(
+        'Empty prefix deletes the entire bucket; pass confirmEmptyPrefix: true to confirm.'
+      );
+    }
     const client = s3ClientForRegion(input.region.trim(), {
       accessKeyId: input.accessKeyId.trim(),
       secretAccessKey: input.secretAccessKey.trim(),

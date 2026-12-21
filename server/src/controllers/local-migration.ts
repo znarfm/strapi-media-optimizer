@@ -82,9 +82,22 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     }
 
     const baseUrl = body.baseUrl.trim();
-    if (!/^https?:\/\//i.test(baseUrl) || baseUrl.length > 1000) {
+    let parsedBaseUrl: URL | null = null;
+    try {
+      parsedBaseUrl = baseUrl.length <= 1000 ? new URL(baseUrl) : null;
+    } catch {
+      parsedBaseUrl = null;
+    }
+    if (
+      !parsedBaseUrl ||
+      (parsedBaseUrl.protocol !== 'http:' && parsedBaseUrl.protocol !== 'https:') ||
+      parsedBaseUrl.username ||
+      parsedBaseUrl.password
+    ) {
       ctx.status = 400;
-      ctx.body = { error: { message: 'Base URL must be a valid http:// or https:// URL.' } };
+      ctx.body = {
+        error: { message: 'Base URL must be a valid http:// or https:// URL without credentials.' },
+      };
       return;
     }
 

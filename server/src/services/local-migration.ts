@@ -55,20 +55,30 @@ function buildUrl(baseUrl: string, key: string): string {
   return `${baseUrl.replace(/\/$/, '')}/${key}`;
 }
 
-/** Resolve a filename under public/uploads, refusing paths that escape the uploads root. */
-function safeUploadPath(publicDir: string, filename: string): string | null {
+export async function resolveSafeUploadPath(
+  publicDir: string,
+  filename: string
+): Promise<{ path: string } | { reason: 'missing' | 'unsafe' }> {
   const uploadsRoot = path.resolve(publicDir, 'uploads');
   const candidate = path.resolve(uploadsRoot, filename);
-  if (!candidate.startsWith(uploadsRoot + path.sep)) return null;
-  return candidate;
-}
-
-async function fileExists(p: string): Promise<boolean> {
+  if (!candidate.startsWith(uploadsRoot + path.sep)) return { reason: 'unsafe' };
+  let linkStat: fs.Stats;
   try {
-    await fs.promises.access(p);
-    return true;
+    linkStat = await fs.promises.lstat(candidate);
+  } catch (err: any) {
+    if (err?.code === 'ENOENT') return { reason: 'missing' };
+    return { reason: 'unsafe' };
+  }
+  if (linkStat.isSymbolicLink() || !linkStat.isFile()) return { reason: 'unsafe' };
+  try {
+    const [realRoot, realCandidate] = await Promise.all([
+      fs.promises.realpath(uploadsRoot),
+      fs.promises.realpath(candidate),
+    ]);
+    if (!realCandidate.startsWith(realRoot + path.sep)) return { reason: 'unsafe' };
+    return { path: realCandidate };
   } catch {
-    return false;
+    return { reason: 'unsafe' };
   }
 }
 
@@ -193,24 +203,19 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
             preserveFolders && file.folderPath ? (folderMap.get(file.folderPath) ?? '') : '';
 
           const mainFilename = file.url.slice(LOCAL_URL_PREFIX.length);
-          const mainLocalPath = safeUploadPath(publicDir, mainFilename);
-          if (!mainLocalPath) {
+          const resolvedMain = await resolveSafeUploadPath(publicDir, mainFilename);
+          if ('reason' in resolvedMain) {
             results.push({
               id: file.id,
               ok: false,
-              error: `Refusing unsafe file path: ${mainFilename}`,
+              error:
+                resolvedMain.reason === 'missing'
+                  ? `File not found on disk: ${mainFilename}`
+                  : `Refusing unsafe file path: ${mainFilename}`,
             });
             continue;
           }
-
-          if (!(await fileExists(mainLocalPath))) {
-            results.push({
-              id: file.id,
-              ok: false,
-              error: `File not found on disk: ${mainFilename}`,
-            });
-            continue;
-          }
+          const mainLocalPath = resolvedMain.path;
 
           // Upload main file
           const mainKey = buildS3Key(mainFilename, keyPrefix, folderReadable);
@@ -235,14 +240,14 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
                 newFormats[formatName] = fmt;
                 continue;
               }
-              const fmtLocalPath = safeUploadPath(publicDir, fmtFilename);
-              if (fmtLocalPath && (await fileExists(fmtLocalPath))) {
+              const resolvedFmt = await resolveSafeUploadPath(publicDir, fmtFilename);
+              if (!('reason' in resolvedFmt)) {
                 const fmtKey = buildS3Key(fmtFilename, keyPrefix, folderReadable);
                 await client.send(
                   new PutObjectCommand({
                     Bucket: bucket,
                     Key: fmtKey,
-                    Body: await fs.promises.readFile(fmtLocalPath),
+                    Body: await fs.promises.readFile(resolvedFmt.path),
                     ContentType: fmt.mime || file.mime,
                   })
                 );
@@ -275,9 +280,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
                     ? fmt.url.slice(LOCAL_URL_PREFIX.length)
                     : null;
                 if (fmtFilename) {
-                  const fmtLocalPath = safeUploadPath(publicDir, fmtFilename);
-                  if (fmtLocalPath && (await fileExists(fmtLocalPath))) {
-                    await fs.promises.rm(fmtLocalPath, { force: true });
+                  const resolvedFmt = await resolveSafeUploadPath(publicDir, fmtFilename);
+                  if (!('reason' in resolvedFmt)) {
+                    await fs.promises.rm(resolvedFmt.path, { force: true });
                   }
                 }
               }

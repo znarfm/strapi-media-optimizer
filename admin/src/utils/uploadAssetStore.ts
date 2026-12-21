@@ -534,10 +534,24 @@ const isMediaUploadRequest = (url: string, method?: string) => {
   }
 
   try {
-    const pathname = new URL(url, window.location.origin).pathname.replace(/\/+$/, '') || '/';
+    const parsed = new URL(url, window.location.origin);
+    const allowedOrigins = new Set([window.location.origin]);
+    const backendURL = (window as unknown as { strapi?: { backendURL?: string } }).strapi
+      ?.backendURL;
+    if (backendURL) {
+      try {
+        allowedOrigins.add(new URL(backendURL, window.location.origin).origin);
+      } catch {
+        // Ignore invalid backendURL; keep window.location.origin only.
+      }
+    }
+    if (!allowedOrigins.has(parsed.origin)) {
+      return false;
+    }
+    const pathname = parsed.pathname.replace(/\/+$/, '') || '/';
     return UPLOAD_ENDPOINT.test(pathname);
   } catch {
-    return UPLOAD_ENDPOINT.test(url.split('?')[0].replace(/\/+$/, ''));
+    return false;
   }
 };
 

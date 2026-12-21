@@ -2,11 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import * as https from 'node:https';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import {
   assertSafeRemoteUrl,
   downloadRemoteBuffer,
+  readSafeLocalBuffer,
   resolveSafeRemoteUrl,
 } from '../src/services/conversion';
+import { resolveSafeUploadPath } from '../src/services/local-migration';
 import conversionControllerFactory from '../src/controllers/conversion';
 
 vi.mock('node:https', async (importOriginal) => {
@@ -57,6 +62,10 @@ describe('conversion remote URL safety', () => {
     'http://[0:0:0:0:0:ffff:7f00:1]/file.png',
     'http://[::127.0.0.1]/file.png',
     'http://[64:ff9b::127.0.0.1]/file.png',
+    'http://[64:ff9b:1::1]/file.png',
+    'http://[100::1]/file.png',
+    'http://[2001:10::1]/file.png',
+    'http://[2001:20::1]/file.png',
     'http://[fe80::1]/file.png',
     'http://user:pass@example.com/file.png',
     'file:///etc/passwd',
@@ -139,5 +148,63 @@ describe('conversion controller', () => {
     const floatCtx: any = { request: { body: { fileIds: [1], quality: 82.6 } } };
     await ctrl.convertBatch(floatCtx);
     expect(convertBatch).toHaveBeenCalledWith([1], 83, []);
+
+    const badIdsCtx: any = { request: { body: { fileIds: [true, 1.5, 'abc', -1] } } };
+    await ctrl.convertBatch(badIdsCtx);
+    expect(badIdsCtx.status).toBe(400);
+
+    const errStrapi = {
+      log: { error: vi.fn<(...args: unknown[]) => void>() },
+      plugin: () => ({
+        service: () => ({
+          getStats: async () => {
+            throw new Error('SELECT password FROM secret_table');
+          },
+        }),
+      }),
+    } as any;
+    const errCtrl = conversionControllerFactory({ strapi: errStrapi });
+    const errCtx: any = {};
+    await errCtrl.stats(errCtx);
+    expect(errCtx.status).toBe(500);
+    expect(errCtx.body.error.message).toBe('Failed to get stats');
+  });
+});
+
+describe('local upload path safety', () => {
+  it('blocks reads outside public/uploads, symlinks, and oversized files', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'mo-sec-'));
+    try {
+      const publicDir = path.join(tmp, 'public');
+      const uploadsDir = path.join(publicDir, 'uploads');
+      await fs.mkdir(uploadsDir, { recursive: true });
+      const outside = path.join(tmp, 'secret.txt');
+      await fs.writeFile(outside, 'secret');
+      const inPublic = path.join(publicDir, 'robots.txt');
+      await fs.writeFile(inPublic, 'User-agent: *');
+      const okFile = path.join(uploadsDir, 'ok.png');
+      await fs.writeFile(okFile, '12345');
+      const link = path.join(uploadsDir, 'link.png');
+      await fs.symlink(outside, link);
+
+      await expect(readSafeLocalBuffer('/robots.txt', publicDir, 100)).rejects.toThrow(/invalid/i);
+      await expect(readSafeLocalBuffer('/uploads/link.png', publicDir, 100)).rejects.toThrow(
+        /invalid/i
+      );
+      await expect(readSafeLocalBuffer('/uploads/ok.png', publicDir, 3)).rejects.toThrow(
+        /maximum allowed size/i
+      );
+      expect((await readSafeLocalBuffer('/uploads/ok.png', publicDir, 100)).toString()).toBe(
+        '12345'
+      );
+
+      expect(await resolveSafeUploadPath(publicDir, 'link.png')).toEqual({ reason: 'unsafe' });
+      expect(await resolveSafeUploadPath(publicDir, 'missing.png')).toEqual({ reason: 'missing' });
+      expect(await resolveSafeUploadPath(publicDir, 'ok.png')).toEqual({
+        path: await fs.realpath(okFile),
+      });
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
   });
 });

@@ -23,6 +23,7 @@ import { UploadRejectedError } from './upload-rejection';
 export type { UploadFile };
 
 const LOG_PREFIX = `[${PLUGIN_NAME}]`;
+const SHARP_LIMIT_INPUT_PIXELS = 100_000_000;
 
 const IMAGE_MIME_TYPES = [
   'image/jpeg',
@@ -178,7 +179,10 @@ export async function optimizeRasterUpload(
 
   try {
     const sharpFn = getSharp(strapi);
-    const metadata = await sharpFn(inputSource, { failOn: 'error' }).metadata();
+    const metadata = await sharpFn(inputSource, {
+      failOn: 'error',
+      limitInputPixels: SHARP_LIMIT_INPUT_PIXELS,
+    }).metadata();
     const format = metadata.format as string | undefined;
 
     // SVG, AVIF, and JXL are kept as-is; never downgrade next-gen formats to WebP.
@@ -213,7 +217,11 @@ export async function optimizeRasterUpload(
       return;
     }
 
-    let pipeline = sharpFn(inputSource, { failOn: 'error', animated: isAnimated })
+    let pipeline = sharpFn(inputSource, {
+      failOn: 'error',
+      animated: isAnimated,
+      limitInputPixels: SHARP_LIMIT_INPUT_PIXELS,
+    })
       .rotate()
       .keepIccProfile();
 
@@ -293,11 +301,10 @@ async function transformSingleUpload(
   fileIndex: number,
   settings: UploadSettings
 ) {
+  if (isWebPFile(file)) {
+    await assertBufferIsWebP(file);
+  }
   if (await isImageFile(file)) {
-    if (isWebPFile(file)) {
-      await assertBufferIsWebP(file);
-    }
-
     const pref = extractFilePreference(ctx, fileIndex, file.originalFilename);
     const resolved = resolveFileOptimization(pref, settings);
 
